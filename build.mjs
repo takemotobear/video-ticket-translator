@@ -24,7 +24,7 @@ const bad = [[/(?<![A-Za-z])(?!D:\\+範例)[A-Z]:\\{1,2}[\u4e00-\u9fff\w★●]{
 const pre = path.join(dir, '../內部資料/presets.json'); // 有的話，用私有品牌庫的關鍵字檢查
 const kw = fs.existsSync(pre) ? JSON.parse(fs.readFileSync(pre, 'utf8')).brands.flatMap(b => [b.name, ...b.keywords]) : [];
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === '.git' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
-const allow = new Set(['index.html', 'build.mjs', 'README.md', '.gitignore', '.nojekyll']);
+const allow = new Set(['index.html', 'build.mjs', 'README.md', '.gitignore', '.nojekyll', 'LICENSE']);
 let n = 0; const hit = m => { n++; console.error('✗ ' + m); };
 for (const f of walk(dir)) {
   const rel = path.relative(dir, f).replace(/\\/g, '/'), t = fs.readFileSync(f, 'utf8');
