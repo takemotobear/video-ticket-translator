@@ -1,0 +1,764 @@
+/* 介面 */
+(() => {
+const SHELL = document.documentElement.outerHTML; // 匯出單檔 HTML 時沿用本頁原始碼
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
+
+const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
+const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
+const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
+const SRC = { workorder: '工單指定', brand_preset: '自動帶入', missing: '待確認', confirmed: '已確認' };
+const DL = { rating: '分級標章', copyright: '版權 CR', specs: '輸出尺寸', dueDate: '交付日期', logo: 'LOGO', endcard: '尾卡', frame: '影片框', resizeRule: 'Resize', cta: 'CTA', namingRule: '檔名規則' };
+const voCls = a => a === 'tbd' ? 'bad' : a === 'yes' || a === 'partial' ? 'vo' : 'off';
+const subCls = a => a === 'tbd' ? 'bad' : a === 'no' ? 'off' : 'sub';
+
+/* ---------- 小工具 ---------- */
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2600); }
+async function copy(t) {
+  try { await navigator.clipboard.writeText(t); }
+  catch { const x = document.createElement('textarea'); x.value = t; (document.querySelector('dialog[open]') || document.body).append(x); x.select(); document.execCommand('copy'); x.remove(); }
+  toast('已複製');
+}
+function download(name, text, type) {
+  const a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], { type }));
+  a.href = u; a.download = name.replace(/[\\/:*?"<>|\n]/g, '_'); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+}
+const nice = t => String(t || '').replace(/^\d{8}_工單_/, '').replace(/_/g, ' ');
+// 標題拆成主標＋副標：「主題｜標語」或「主題（說明）」
+function split(t) { const i = t.lastIndexOf('｜'); if (i > 0) return [t.slice(0, i).trim(), t.slice(i + 1).trim()]; const m = t.match(/^(.{2,}?)（(.+)）$/); return m ? [m[1].trim(), m[2].trim()] : [t, '']; }
+// 大專案與語系：使用者設定優先，沒設定就從工單的遊戲名稱推測
+const LRE = [['繁中', /繁|台版|台灣/], ['日文', /日本|日版|日文/], ['簡中', /簡體|簡中/], ['韓文', /韓/], ['英文', /英文|歐美/]];
+function proj(o) {
+  const g = o.game ?? o.gameName ?? '', t = o.title ?? o.batchTitle ?? '';
+  const name = o.proj || o.project || (/未標註/.test(g) ? '' : g.replace(/繁體中文|繁體|簡體|日本|日版|台版|韓版/g, '').replace(/[《》]/g, ' ').replace(/\s+/g, ' ').trim()) || '未分類';
+  const lang = o.lang || (LRE.find(x => x[1].test(g)) || LRE.find(x => x[1].test(t)) || ['其他'])[0];
+  return { name, lang };
+}
+// 專案 → 語系 → 工單
+function tree(list) {
+  const m = new Map();
+  for (const r of [...list].sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || b.at - a.at)) { const { name, lang } = proj(r); if (!m.has(name)) m.set(name, new Map()); const g = m.get(name); g.set(lang, [...(g.get(lang) || []), r]); }
+  for (const [k, g] of m) m.set(k, new Map([...g].sort((a, b) => Safe.LANGS.indexOf(a[0]) - Safe.LANGS.indexOf(b[0]))));
+  return m;
+}
+const shortName = r => { const p = proj(r).name; return nice(r.title).split(p).join('').replace(/^\s*(?:繁體|日本|簡體)\s*/, '').replace(/^[\s｜|・\-]+/, '').trim() || nice(r.title); };
+const V = () => S.doc.videos[S.vi];
+const todo = v => Safe.FIELDS.filter(k => ['missing', 'brand_preset'].includes(v.delivery[k].source));
+function secs(tc) {
+  const p = String(tc).match(/(?:\d+:)?\d+(?:\.\d+)?/g);
+  if (!p || p.length < 2) return null;
+  const n = x => x.split(':').reduce((a, b) => a * 60 + +b, 0), a = n(p[0]), b = n(p[1]);
+  return b > a ? [a, b] : null;
+}
+function weights(sb) { const t = sb.map(s => secs(s.timecode)); return t.every(Boolean) ? t.map(x => x[1] - x[0]) : sb.map(() => 1); }
+function ratios(s) {
+  return [['16:9', 64, 36, /16\s*[:：]\s*9|1920\s*[×xX*]\s*1080/], ['9:16', 36, 64, /(?<!\d)9\s*[:：]\s*16|1080\s*[×xX*]\s*1920/], ['1:1', 48, 48, /(?<!\d)1\s*[:：]\s*1(?!\d)|1080\s*[×xX*]\s*1080/], ['4:5', 46, 57, /(?<!\d)4\s*[:：]\s*5(?!\d)|1200\s*[×xX*]\s*1500|1080\s*[×xX*]\s*1350/]].filter(r => r[3].test(s || ''));
+}
+function shortDur(s) { const t = String(s || '').match(/\d+\s*分(?:鐘)?(?:\s*\d+\s*秒)?/); if (t) return t[0].replace(/\s/g, ''); const m = String(s || '').match(/\d+(?:\.\d+)?(?:\s*[～~\-–]\s*\d+)?\s*秒(?:\s*[＋+]\s*\d+\s*秒)?/); return m ? m[0].replace(/[～~]/, '–').replace(/\s/g, '') : (/未標/.test(s) || !s ? '待確認' : s.slice(0, 12)); }
+// 工單自相矛盾就直接提醒
+function conflicts(v) {
+  const a = v.audioSubtitle, any = k => v.storyboard.some(s => s[k].trim()), o = [];
+  if (['yes', 'partial'].includes(a.needsVoiceover) && !any('voiceoverText')) o.push('工單說要旁白，但分鏡裡沒有旁白稿，請向發單方確認。');
+  if (['no', 'game_vo_only'].includes(a.needsVoiceover) && any('voiceoverText')) o.push('工單說不用旁白，但分鏡裡有旁白文字，請向發單方確認。');
+  if (a.needsSubtitle === 'no' && any('subtitleText')) o.push('工單說不上字幕，但分鏡裡有字幕文字，請向發單方確認。');
+  return o;
+}
+
+/* ---------- 編輯欄位 ---------- */
+let PRINT = false;
+const chap = k => k.startsWith('shot') ? 'board' : k;
+const lk = (v, ...ks) => !S.ro && ks.some(k => v.locks?.[k]);
+const editing = () => S.edit && !S.ro && !PRINT && !lk(V(), chap(S.page));
+// 同一段文字會出現在兩頁（旁白、素材），任一頁鎖定就不能改
+function pathLocked(p) {
+  const m = p.match(/^videos\.(\d+)\.(.+)$/); if (!m) return S.doc.videos.some(v => lk(v, 'overview'));
+  const r = m[2], ks = /^storyboard\.\d+\.(voiceoverText|subtitleText|audioCue)$/.test(r) ? ['board', 'sound'] : /^storyboard\.\d+\.assets/.test(r) ? ['board', 'assets'] : /^storyboard/.test(r) ? ['board'] : /^audioSubtitle/.test(r) ? ['sound'] : /^delivery/.test(r) ? ['delivery'] : /^localizeTable/.test(r) ? ['localize'] : ['overview'];
+  return lk(S.doc.videos[m[1]], ...ks);
+}
+const lines = (path, list) => `<textarea class="in" data-path="${path}" placeholder="一行一項"${pathLocked(path) ? ' disabled' : ''}>${esc(list.join('\n'))}</textarea>`;
+const tx = (path, val, o = {}) => editing() && !pathLocked(path) ? (o.one ? `<input class="in" data-path="${path}" value="${esc(val)}" placeholder="${esc(o.ph || '')}">` : `<textarea class="in" data-path="${path}" placeholder="${esc(o.ph || '')}">${esc(val)}</textarea>`) : esc(val || o.empty || '');
+let selN = 0;
+const sel = (path, val, map) => dd('sd' + selN++, val, Object.entries(map), { path, fixed: 1, rr: 1 });
+const btn = (act, label, cls = '', arg = '') => `<button type="button" class="btn ${cls}" data-act="${act}"${arg !== '' ? ` data-arg="${esc(arg)}"` : ''}>${label}</button>`;
+
+/* ---------- 頁面 ---------- */
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  overview: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  board: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M3 15h18M9 4v5M15 4v5M9 15v5M15 15v5"/>',
+  sound: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  assets: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  delivery: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  shot: '<rect x="3" y="5" width="18" height="14" rx="3"/>',
+  card: '<rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/><rect x="13" y="14" width="8" height="7" rx="2"/>',
+  table: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9.5h18M3 15h18M9 9.5V20"/>',
+  side: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4V6a2 2 0 0 1 2-2h9v1"/>',
+  pen: '<path d="M4 20l1-5L16 4l4 4L9 19zM13.5 6.5l4 4"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock: '<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/>',
+  lib: '<path d="M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4"/>',
+  up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21a2 2 0 0 0 4 0"/>',
+  localize: '<path d="M4 6h10M9 4v2c0 5-3 8-5 9M6 10c1 3 4 5 7 6M13 20l4-9 4 9M14.5 17h5"/>'
+};
+const ARROW = { '-1': svg('<path d="M15 5l-7 7 7 7"/>'), 1: svg('<path d="M9 5l7 7-7 7"/>') };
+const isShot = k => k.startsWith('shot');
+const inBoard = () => chap(S.page) === 'board';
+const chapters = v => pages(v).filter(p => !isShot(p[0]));
+const badge = (v, k) => `<span class="tic">${svg(ICON[k])}</span>`;
+const DESC = { cal: '工單交期會自動放進日曆，也可以自己新增提醒；到期、逾期的項目會在左側標示。', board: '依鏡號看每一鏡的畫面、旁白與字幕，可切換表格、卡片、單格。', sound: '整理旁白與字幕稿，確認要不要配音、上字，可一鍵複製。', assets: '這支影片會用到的素材，以及每一鏡用了哪些。', delivery: '交付規格與待確認項目：尺寸、分級、CR、LOGO、尾卡等。', localize: '原文與譯文對照，標出位置與備註。' };
+const fld = (label, html, o = {}) => o.grp ? `<div class="fl ${o.c || ''}" role="group" aria-label="${label}"><span>${label}</span>${html}</div>` : `<label class="fl ${o.c || ''}"><span>${label}</span>${html}</label>`;
+const DEFOPT = { productionType: ['實機錄屏剪輯', 'AI 生成影片', 'KOL 素材剪輯', '字卡 / 示意', '混合製作', '待確認'], priority: ['一般', '優先', '急件'] };
+const optList = (key, cur) => [...new Set([...DEFOPT[key], ...(S.opts[key] || []), ...S.doc.videos.map(x => x[key]), cur])].filter(Boolean);
+const dd = (id, cur, list, o = {}) => { const L = list.map(x => Array.isArray(x) ? x : [x, x]), on = L.find(x => x[0] === cur); return `<div class="dd"><input type="hidden" id="${id}" value="${esc(cur)}"${o.path ? ` data-path="${o.path}"` : ''}${o.rr ? ' data-rr="1"' : ''}${o.tp ? ` data-tp="${o.tp}"` : ''}><button type="button" class="in ddb" data-act="ddOpen" aria-haspopup="listbox" aria-expanded="false"><span>${esc(on ? on[1] : cur) || '請選擇'}</span>${svg('<path d="M6 9l6 6 6-6"/>')}</button><ul class="ddl" role="listbox" hidden>${L.map(([k, l]) => `<li role="option" tabindex="0" data-act="ddPick" data-arg="${esc(k)}" aria-selected="${k === cur}">${esc(l)}</li>`).join('')}${o.fixed ? '' : `<li role="option" tabindex="0" class="nw" data-act="ddPick" data-arg="">＋ 新增${o.what || '選項'}…</li>`}</ul></div>${o.fixed ? '' : `<input class="in np" id="${id}n" placeholder="輸入新的${o.what || '選項'}"${o.path ? ` data-path="${o.path}" data-opt="${o.opt}"` : ''} hidden>`}`; };
+const hlMode = t => esc(t).replace(/(滿版|滿屏|全版|滿幅|填滿)|(套框|影片框|加框)/g, (m, a) => `<mark class="mk ${a ? 'full' : 'frame'}" title="${a ? '滿版' : '套框'}">${m}</mark>`);
+const hd = (v, k, title, small, acts) => `<div class="hd"><div class="ht"><h2>${badge(v, k)}${title}${small ? `<small>${small}</small>` : ''}</h2><p class="pd">${DESC[k]}</p></div><div class="acts">${acts}</div></div>`;
+// 分鏡比例：手動 > 工單明寫為主 / 只出 > 工單只有一種尺寸 > 預設 16:9
+function ratioOf(v) {
+  if (v.ratio) return [v.ratio, '手動設定'];
+  const t = v.delivery.specs.source === 'brand_preset' ? '' : v.delivery.specs.value;
+  const R = '(16\\s*[:：]\\s*9|9\\s*[:：]\\s*16|1\\s*[:：]\\s*1|4\\s*[:：]\\s*5|直式|直版|橫式|橫版)';
+  const m = t.match(new RegExp('(?:以|主要為|主要)\\s*' + R + '[^，。；\\n]{0,4}(?:為主|製作)')) || t.match(new RegExp('(?:只|僅)(?:出|做|要|需要|需)?\\s*' + R));
+  if (m) return [/直/.test(m[1]) ? '9:16' : /橫/.test(m[1]) ? '16:9' : m[1].replace(/\s/g, '').replace('：', ':'), '依工單指定'];
+  const r = ratios(t);
+  return r.length === 1 ? [r[0][0], '依工單尺寸'] : ['16:9', '預設'];
+}
+function ratioBar(v) {
+  const [r, why] = ratioOf(v);
+  return S.ro || PRINT || S.show || lk(v, 'board') ? '' : `<div class="seg ratio" title="分鏡比例（${why}）">${[['16:9', 16, 9], ['9:16', 8, 14], ['1:1', 12, 12], ['4:5', 10, 13]].map(x => `<button type="button" class="${x[0] === r ? 'on' : ''}" aria-pressed="${x[0] === r}" data-act="ratio" data-arg="${x[0]}"><i style="width:${x[1]}px;height:${x[2]}px"></i>${x[0]}</button>`).join('')}</div>`;
+}
+function viewBar(v) {
+  const cur = isShot(S.page) ? 'shot' : S.bv;
+  return PRINT || !v.storyboard.length ? '' : `<div class="seg" role="group" aria-label="瀏覽方式">${[['table', '表格'], ['card', '卡片'], ['shot', '單格']].map(x => `<button type="button" class="${x[0] === cur ? 'on' : ''}" aria-pressed="${x[0] === cur}" data-act="view" data-arg="${x[0]}">${svg(ICON[x[0]])}${x[1]}</button>`).join('')}</div>`;
+}
+const bar2 = (v, ratio, x = '') => { const h = viewBar(v) + (ratio ? ratioBar(v) : '') + x; return h ? `<div class="bar2">${h}</div>` : ''; };
+function tools(v, k) {
+  if (S.ro || PRINT || S.show) return '';
+  const L = lk(v, k);
+  return `<span class="tools">${L ? '' : btn('edit', S.edit ? '完成編輯' : svg(ICON.pen) + '編輯', S.edit ? 'on' : '')}<button type="button" class="btn${L ? ' locked' : ''}" data-act="lock" aria-pressed="${L}" title="${L ? '點一下解除鎖定' : '鎖定這一頁，避免誤改'}">${svg(ICON[L ? 'lock' : 'unlock'])}${L ? '已鎖定' : '鎖定'}</button></span>`;
+}
+function pages(v) {
+  return [['overview', '總覽'], ['board', '分鏡'], ...v.storyboard.map((s, i) => ['shot:' + i, pad(i + 1)]), ['sound', '旁白字幕'], ['assets', '素材'], ['delivery', '交付'], ...(v.localizeTable.length ? [['localize', v.localizeTitle || '日繁對照']] : [])];
+}
+function timeline(v) {
+  const w = weights(v.storyboard), kinds = [...new Set(v.storyboard.map(s => s.sourceKind))];
+  const lane = fn => `<div class="lane">${v.storyboard.map((s, i) => fn(s, i, `flex:${w[i]} 1 0`)).join('')}</div>`;
+  if (!w.length) return '';
+  return `<div><h3 class="h3">剪輯時間軸</h3><div class="tl">
+    <span>畫面</span>${lane((s, i, f) => `<button class="clip" style="${f};--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" title="${esc(s.segment + ' ' + s.timecode)}"><b class="num">${pad(i + 1)}</b><small>${esc(s.timecode || s.segment)}</small></button>`)}
+    <span class="v">旁白</span>${lane((s, i, f) => `<i class="${s.voiceoverText.trim() ? 'v' : ''}" style="${f}"></i>`)}
+    <span class="s">字幕 / 字卡</span>${lane((s, i, f) => `<i class="${s.subtitleText.trim() ? 's' : ''}" style="${f}"></i>`)}
+  </div><div class="legend">${kinds.map(k => `<span><i style="--k:var(--k-${k})"></i>${KIND[k]}</span>`).join('')}${v.storyboard.every(s => secs(s.timecode)) ? '' : '<span>工單沒寫完整秒數，各鏡以等長顯示</span>'}</div></div>`;
+}
+const turn = (d, off, label) => `<button type="button" class="round" data-act="step" data-arg="${d}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}>${ARROW[d]}</button>`;
+function shotNav(v, cur) {
+  const last = v.storyboard.length - 1;
+  return S.show || PRINT ? '' : `<nav class="shots" aria-label="鏡號">${turn(-1, cur < 1, '上一鏡')}<div class="strip">${v.storyboard.map((s, i) => `<button class="num ${i === cur ? 'on' : ''}" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}">${pad(i + 1)}</button>`).join('')}</div>${turn(1, cur >= last, '下一鏡')}</nav>`;
+}
+const P = {
+  overview(v, b) {
+    const a = v.audioSubtitle, d = v.delivery, n = todo(v), r = ratios(d.specs.value), m = S.doc.meta;
+    const [h1, h2] = split(v.title), sum = (v.summary.startsWith(v.title) ? v.summary.slice(v.title.length) : v.summary).replace(/^[\s｜|，]+/, '');
+    const crit = [...conflicts(v).map(t => ({ category: '請確認', text: t })), ...(editing() ? [] : v.complianceAlerts.filter(x => x.level === 'critical'))];
+    const rest = [...v.complianceAlerts.filter(x => x.level !== 'critical').map(x => `${x.category}：${x.text}`), ...v.specialRequirements, ...v.notes.filter(x => !v.complianceAlerts.some(y => x.includes(y.text))), ...m.sharedNotes.map(x => x.replace(/^・/, ''))];
+    return `<section class="page ov">
+      <div class="hd"><div style="flex:1;min-width:280px">${editing() ? `<h1>${badge(v, 'overview')}<span>編輯總覽</span></h1><p class="pd">改好後按右上角「完成編輯」。標題、編號、類型、優先順序都可以改。</p><div class="fg g3">${fld('影片編號', tx(b + 'code', v.code, { one: 1, ph: '例如：01' }))}${fld('製作類型', dd('ptype', v.productionType, optList('productionType', v.productionType), { path: b + 'productionType', opt: 'productionType', what: '類型' }), { grp: 1 })}${fld('優先順序', dd('prio', v.priority, optList('priority', v.priority), { path: b + 'priority', opt: 'priority', what: '優先順序' }), { grp: 1 })}</div>${fld('標題', tx(b + 'title', v.title, { one: 1, ph: '例如：主題｜標語' }))}${fld('摘要', tx(b + 'summary', v.summary, { ph: '一句話說明這支影片' }))}` : `<h1>${badge(v, 'overview')}${esc(h1)}${h2 ? `<small>${esc(h2)}</small>` : ''}</h1><p class="ey">${v.priority !== '一般' ? `<span class="chip prio">${esc(v.priority)}</span>` : ''}${[v.code && '編號 ' + v.code, v.productionType !== '待確認' && v.productionType].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</p>${sum ? `<p class="lead">${esc(sum)}</p>` : ''}`}</div><div class="acts">${tools(v, 'overview')}</div></div>
+      ${crit.length || n.length ? `<div class="two${crit.length && n.length ? '' : ' one'}">
+        ${crit.length ? `<div class="alerts"><h3>開工前必看</h3><ul>${crit.map(x => `<li class="critical"><b>${esc(x.category)}</b>：${esc(x.text)}</li>`).join('')}</ul></div>` : ''}
+        ${n.length ? `<div class="alerts"><h3>交付還有 ${n.length} 項待確認</h3><p>${n.map(k => `<span class="chip ${d[k].source}">${DL[k]}</span>`).join(' ')}</p><div>${btn('go', '前往確認', 'xs', 'delivery')}</div></div>` : ''}
+      </div>` : ''}
+      <div class="facts">
+        <button class="fact ${voCls(a.needsVoiceover)}" data-act="go" data-arg="sound"><span>旁白</span><b>${VO[a.needsVoiceover]}</b></button>
+        <button class="fact ${subCls(a.needsSubtitle)}" data-act="go" data-arg="sound"><span>字幕 / 字卡</span><b>${SUB[a.needsSubtitle]}</b></button>
+        <div class="fact"><span>片長</span>${editing() ? tx(b + 'duration', v.duration, { one: 1 }) : `<b class="num" title="${esc(v.duration)}">${esc(shortDur(v.duration))}</b>`}</div>
+        <button class="fact ${r.length ? '' : 'bad'}" data-act="go" data-arg="delivery"><span>尺寸</span><b class="num">${r.length ? r.map(x => x[0]).join('、') : '待確認'}</b></button>
+        <button class="fact ${d.dueDate.value ? '' : 'bad'}" data-act="go" data-arg="delivery"><span>交付日期</span><b class="num">${esc(d.dueDate.value || '待確認')}</b></button>
+      </div>
+      ${timeline(v)}
+      ${editing() ? `<div class="two"><div class="alerts"><h3>提醒事項</h3>${v.complianceAlerts.map((x, i) => `<div class="al">${fld('類別', tx(b + `complianceAlerts.${i}.category`, x.category, { one: 1, ph: '例如：版權' }))}${fld('內容', tx(b + `complianceAlerts.${i}.text`, x.text, { ph: '提醒內容' }))}${btn('rmAlert', '移除', 'xs bad', i)}</div>`).join('')}<div>${btn('addAlert', '新增提醒', 'xs')}</div></div>
+        <div class="alerts"><label><h3>特殊需求</h3>${lines(b + 'specialRequirements', v.specialRequirements)}</label><label><h3>備註</h3>${lines(b + 'notes', v.notes)}</label><label><h3>整份工單共通規格</h3>${lines('meta.sharedNotes', m.sharedNotes)}</label></div></div>` : ''}
+      ${m.warnings.length ? `<p class="mute sm">${m.warnings.map(esc).join('<br>')}</p>` : ''}
+      ${rest.length && !editing() ? `<details class="more"${PRINT ? ' open' : ''}><summary>其他備註與共通規格（${rest.length}）</summary><ul>${rest.map(x => `<li class="pre">${esc(x)}</li>`).join('')}</ul></details>` : ''}
+    </section>`;
+  },
+  board(v, b) {
+    if (S.bv === 'table' && !PRINT) return boardTable(v, b);
+    const [r] = ratioOf(v), ar = `aspect-ratio:${r.replace(':', '/')}`;
+    return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1)}
+      <div class="grid${r === '16:9' ? '' : ' tall'}">${v.storyboard.map((s, i) => `<article class="card" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" data-img="${i}" tabindex="0">
+        <div class="th"><b class="num">${pad(i + 1)}</b><span>${esc(s.segment)}</span><span class="num">${esc(s.timecode)}</span></div>
+        <div class="mid"><div class="thumb" style="${ar}">${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : `<p class="pre">${esc(s.visual || '（沒有畫面說明）')}</p>`}</div>
+        <div class="bd">${s.image ? `<p class="vis pre">${esc(s.visual)}</p>` : ''}${ln(s)}</div></div>
+        <div class="ft"><span>${KIND[s.sourceKind]}</span><span>素材 ${esc(s.assets.map(a => a.assetId).join('、') || '未指定')}</span></div></article>`).join('')}</div></section>`;
+  },
+  shot(v, b, i) {
+    const s = v.storyboard[i], p = b + `storyboard.${i}.`, ed = editing(), edA = ed && !lk(v, 'assets'), canPic = !S.ro && !S.show && !PRINT && !lk(v, 'board'), [r] = ratioOf(v);
+    const blk = (c, label, key, none) => s[key].trim() || ed ? `<div class="blk ${c}"><span>${label}</span><div class="t pre">${tx(p + key, s[key])}</div></div>` : none ? `<div class="blk off"><span>${none}</span></div>` : '';
+    return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, (ed ? btn('moveShot', '往前移', 'xs', i + ',-1') + btn('moveShot', '往後移', 'xs', i + ',1') + btn('delShot', '刪除這鏡', 'xs bad', i) : ''))}
+      <div class="shot${r === '16:9' ? '' : ' tall'}" style="--r:${r.replace(':', '/')}"><div class="l">
+        <div class="cap"><b class="no num">第 ${i + 1} 鏡</b>${ed ? `<div class="fg g3">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '例如：0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}</div>` : `<h3>${esc(s.segment)}</h3>${s.timecode ? `<span class="num mute">${esc(s.timecode)}</span>` : ''}<span class="chip" style="background:var(--k-${s.sourceKind});color:var(--ink)">${KIND[s.sourceKind]}</span>`}</div>
+        <div class="frame" style="--k:var(--k-${s.sourceKind});aspect-ratio:${r.replace(':', '/')}" data-img="${i}">${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : ed ? '' : `<div class="big pre">${esc(s.visual || '（沒有畫面說明）')}</div>`}${canPic ? `<div class="io">${s.image ? btn('rmImg', '移除圖片', 'xs', i) : ''}${btn('pickImg', s.image ? '換圖片' : '加參考圖', 'xs', i)}</div>` : ''}</div>
+        ${s.image || ed ? `<div class="blk vz"><span>畫面</span><div class="t pre">${tx(p + 'visual', s.visual, { ph: '畫面內容' })}</div></div>` : ''}
+        ${blk('n', '特別注意', 'specialNote')}
+        ${s.aiPrompt.firstFrame || s.aiPrompt.img2vid ? `<details class="more"${s.sourceKind === 'ai' ? ' open' : ''}><summary>AI 生成指令</summary>${[['首幀圖', 'firstFrame'], ['圖生影片', 'img2vid']].filter(x => s.aiPrompt[x[1]]).map(x => `<p style="margin-top:8px"><b>${x[0]}</b> ${btn('copy', '複製', 'xs', s.aiPrompt[x[1]])}<br><span class="pre">${esc(s.aiPrompt[x[1]])}</span></p>`).join('')}</details>` : ''}
+      </div><div class="r">
+        ${blk('v', '旁白', 'voiceoverText', '這鏡沒有旁白')}${blk('s', '字幕 / 字卡', 'subtitleText', '這鏡不上字')}${blk('', '音效 / BGM', 'audioCue')}
+        <div class="as"><b class="sm">這鏡用的素材（${s.assets.length}）</b>${s.assets.map((a, j) => edA ? `<div class="a1 ae">${fld('素材名稱', tx(p + `assets.${j}.label`, a.label, { one: 1, ph: '例如：角色立繪' }))}${fld('時間碼', tx(p + `assets.${j}.timeRange`, a.timeRange, { one: 1, ph: '例如：00:10–00:15' }))}${fld('檔案路徑', tx(p + `assets.${j}.path`, a.path, { one: 1, ph: '例如：素材/角色立繪.png' }), { c: 'wide' })}${btn('rmAsset', '移除這項', 'xs bad', i + ',' + j)}</div>` : `<div class="a1 ${a.role}"><b class="num aid">${esc(a.assetId)}</b><span>${esc(a.label || a.tag)}${a.timeRange ? `　<b class="num">${esc(a.timeRange)}</b>` : ''}</span>${a.path ? btn('copy', '複製路徑', 'xs', a.path) : '<span></span>'}<span class="p">${esc(a.tag)}${a.inferred ? '，系統推測請確認' : ''}${a.path ? '<br>' + esc(a.path) : ''}</span></div>`).join('')}${edA ? btn('addAsset', '新增素材', 'xs', i) : s.assets.length ? '' : '<span class="mute sm">工單沒有指定素材</span>'}</div>
+      </div></div>${shotNav(v, i)}</section>`;
+  },
+  sound(v, b) {
+    const a = v.audioSubtitle, p = b + 'audioSubtitle.', c = conflicts(v);
+    const ca = (k, l) => { const c = v.storyboard.filter(s => s[k].trim()).length; return c ? `<div class="ca">${btn('copyAll', '複製全部' + l, 'xs', k)}<span class="sm mute">${c} 鏡有${l}文字</span></div>` : ''; };
+    const cls = x => ({ vo: 'v', sub: 's', bad: 'bad', off: '' }[x]);
+    return `<section class="page">${hd(v, 'sound', '旁白字幕', '', tools(v, 'sound'))}
+      ${c.map(t => `<div class="note">${esc(t)}</div>`).join('')}
+      <div class="verd"><div class="${cls(voCls(a.needsVoiceover))}">旁白<b>${editing() ? sel(p + 'needsVoiceover', a.needsVoiceover, VO) : VO[a.needsVoiceover]}</b><p class="pre">${tx(p + 'voiceoverDetail', a.voiceoverDetail)}</p>${ca('voiceoverText', '旁白')}</div>
+      <div class="${cls(subCls(a.needsSubtitle))}">字幕 / 字卡<b>${editing() ? sel(p + 'needsSubtitle', a.needsSubtitle, SUB) : SUB[a.needsSubtitle]}</b><p class="pre">${tx(p + 'subtitleDetail', a.subtitleDetail)}</p>${ca('subtitleText', '字幕')}</div></div>
+      <hr><p><b>整體配樂：</b>${tx(p + 'bgmSfxNote', a.bgmSfxNote, { one: 1, empty: '未指定' })}</p>
+      <hr><div class="wrap st"><table class="stk"><thead><tr><th style="width:130px">鏡號</th><th class="v" style="width:33%">旁白</th><th class="s" style="width:33%">字幕 / 字卡</th><th>音效 / BGM</th></tr></thead><tbody>${v.storyboard.map((s, i) => `<tr><td><button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button> <span class="num">${esc(s.timecode)}</span><br><span class="sm">${esc(s.segment)}</span><br><span class="sm mute">${KIND[s.sourceKind]}</span></td>${['voiceoverText', 'subtitleText', 'audioCue'].map((k, j) => `<td class="pre ${j < 2 ? (s[k].trim() ? 'vs'[j] : 'off') : ''}" data-l="${['旁白', '字幕 / 字卡', '音效 / BGM'][j]}">${editing() && !lk(v, 'board') ? tx(b + `storyboard.${i}.${k}`, s[k]) : (j < 2 && s[k].trim() && !PRINT ? `<button class="cp" data-act="copy" data-arg="${esc(s[k].trim())}" title="複製這段" aria-label="複製第 ${i + 1} 鏡${['旁白', '字幕'][j]}">${svg(ICON.copy)}</button>` : '') + esc(s[k].trim() || ['無旁白', '不上字', ''][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    </section>`;
+  },
+  assets(v, b) {
+    const sb = v.storyboard, guess = sb.some(s => s.assets.some(a => a.inferred)), ed = editing();
+    const rows = ed ? v.assetsSummary : [...v.assetsSummary].sort((x, y) => (y.role === 'missing') - (x.role === 'missing'));
+    const as = (r, k, ph) => fld(ph, `<input class="in" data-as="${esc(r.assetId)}|${k}" value="${esc(r[k])}" placeholder="${ph}">`);
+    const cell = (s, si, r) => {
+      const u = s.assets.map((a, j) => [a, j]).filter(x => x[0].assetId === r.assetId);
+      if (ed) return `<td class="c" data-l="${pad(si + 1)} ${esc(s.timecode)}">${u.length ? u.map(([a, j]) => tx(b + `storyboard.${si}.assets.${j}.timeRange`, a.timeRange, { one: 1, ph: '時間碼' })).join('') + `<button data-act="unuse" data-arg="${esc(r.assetId)}|${si}" class="sm" style="color:var(--bad)">不用</button>` : `<button data-act="use" data-arg="${esc(r.assetId)}|${si}" aria-label="第 ${si + 1} 鏡使用這項素材">＋</button>`}</td>`;
+      if (!u.length) return '<td class="c"></td>';
+      if (r.role === 'missing') return `<td class="c x" data-l="${pad(si + 1)} ${esc(s.timecode)}">缺</td>`;
+      const q = u.every(x => x[0].inferred);
+      return `<td class="c ${q ? 'q' : 'u'}" data-l="${pad(si + 1)} ${esc(s.timecode)}">${esc(u.map(x => x[0].timeRange).filter(Boolean).join('、')) || (q ? '推測' : '使用')}</td>`;
+    };
+    return `<section class="page fill">${hd(v, 'assets', '素材', `共 ${rows.length} 項`, (ed ? btn('newAsset', '新增素材', 'xs') : '') + tools(v, 'assets'))}${guess ? '<p class="sm mute">紫底＝工單寫明；斜線＝系統推測，請確認</p>' : ''}
+      ${rows.length ? `<div class="wrap"><table class="mx stk"><thead><tr><th>素材</th>${sb.map((s, i) => `<th class="c"><button data-act="go" data-arg="shot:${i}" class="num">${pad(i + 1)}<br>${esc(s.timecode)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(r => {
+        const other = r.usedInShots.filter(u => !/^#\d/.test(u));
+        return `<tr><td><div class="am"><b class="num aid">${ed ? '' : esc(r.assetId)}</b><div>${ed ? as(r, 'label', '素材名稱') + as(r, 'path', '路徑') + as(r, 'tag', '類型') : `<b>${esc(r.label || r.tag)}</b> <span class="chip ${r.role === 'missing' ? 'missing' : ''}">${esc(r.tag)}</span>${other.length ? ` <span class="sm">${esc(other.join('、'))}</span>` : ''}<br><span class="sm mute">${esc(r.path || '無路徑')}</span>`}</div>${ed ? btn('delAsset', '移除', 'xs bad', r.assetId) : r.path ? btn('copy', '複製路徑', 'xs', r.path) : ''}</div></td>${sb.map((s, si) => cell(s, si, r)).join('')}</tr>`; }).join('')}</tbody></table></div>` : '<p class="mute">這支影片沒有素材資料。可按「編輯」新增。</p>'}</section>`;
+  },
+  delivery(v, b) {
+    const d = v.delivery, n = todo(v), p = b + 'delivery.', L = lk(v, 'delivery'), ed = editing();
+    const val = k => tx(p + k + '.value', d[k].value, { empty: '工單沒寫，需要問發單方' });
+    const ops = k => { const f = d[k]; return ed ? '' : (f.source === 'brand_preset' && !S.ro && !L ? btn('confirm', '確認無誤', 'xs', k) : '') + (f.source === 'missing' && !S.ro && !L ? btn('edit', '填寫', 'xs') : '') + (f.value ? btn('copy', '複製', 'xs', f.value) : ''); };
+    const chip = k => `<span class="chip ${d[k].source}">${SRC[d[k].source]}</span>`;
+    const card = k => { const r = k === 'specs' ? ratios(d[k].value) : [];
+      return `<div class="${d[k].source}"><h3>${DL[k]}${chip(k)}</h3>${r.length && !ed ? `<div class="rat">${r.map(x => `<div><i style="width:${x[1] * .7}px;height:${x[2] * .7}px"></i>${x[0]}</div>`).join('')}</div>` : ''}<div class="val pre${k === 'specs' && r.length ? ' sm' : ''}">${val(k)}</div><div class="b">${ops(k)}</div></div>`; };
+    const N = Safe.FIELDS.length, grp = ['missing', 'brand_preset'].map(k => [k, SRC[k], n.filter(x => d[x].source === k)]).filter(x => x[2].length);
+    const prog = `<div class="pg${n.length ? '' : ' ok'}"><div class="pt"><b>${n.length ? `<span class="num">${N - n.length} / ${N}</span> 項規格已明確` : '交付格式都確認好了'}</b>${n.length ? btn('ask', '複製詢問訊息', 'xs') : ''}</div><div class="pb"><i style="width:${(N - n.length) / N * 100}%"></i></div>${grp.map(g => `<p><span class="chip ${g[0]}">${g[1]}</span> ${g[2].map(k => DL[k]).join('、')}</p>`).join('')}</div>`;
+    const gift = ed ? tx(p + 'giftCodes', d.giftCodes.join('、'), { one: 1 }) : d.giftCodes.length ? d.giftCodes.map(c => btn('copy', esc(c), 'xs', c)).join(' ') : '<span class="mute">無</span>';
+    return `<section class="page">${hd(v, 'delivery', '交付', '', tools(v, 'delivery'))}${prog}
+      <hr><div class="dv">${['dueDate', 'rating', 'copyright', 'specs'].map(card).join('')}</div>
+      <hr><div class="wrap"><table class="dt stk"><thead><tr><th style="width:130px">項目</th><th>內容</th><th style="width:170px">狀態</th><th style="width:190px"></th></tr></thead><tbody>${['logo', 'endcard', 'frame', 'resizeRule', 'cta', 'namingRule'].map(k => `<tr class="${d[k].source}"><td><b>${DL[k]}</b></td><td class="pre${d[k].value ? '' : ' off'}">${k === 'resizeRule' && !ed && d[k].value ? hlMode(d[k].value) + (/<mark/.test(hlMode(d[k].value)) ? '<div class="sm mute mkl"><mark class="mk full">滿版</mark> <mark class="mk frame">套框</mark> 文字中的版型已標色，兩種都有就是兩種都要做</div>' : '') : val(k)}</td><td>${chip(k)}</td><td><div class="b">${ops(k)}</div></td></tr>`).join('')}<tr><td><b>禮包碼</b></td><td colspan="3">${gift}</td></tr></tbody></table></div></section>`;
+  },
+  localize(v, b) {
+    const ed = editing(), cols = v.localizeCols?.length === 2 ? v.localizeCols : ['日文原文', '繁中'], PH = { source: '例如：日文原句', target: '例如：對應的繁中', note: '例如：第 3 鏡字卡' }, c = (r, i, k) => tx(b + `localizeTable.${i}.${k}`, r[k], { ph: PH[k] });
+    return `<section class="page">${hd(v, 'localize', v.localizeTitle || '日繁對照', `共 ${v.localizeTable.length} 處`, (ed ? btn('addLoc', '新增一列', 'xs') : '') + tools(v, 'localize'))}<div class="wrap"><table class="stk"><thead><tr><th>${esc(cols[0])}</th><th class="s">${esc(cols[1])}</th><th>位置與備註</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${v.localizeTable.map((r, i) => `<tr><td class="pre" data-l="${esc(cols[0])}">${c(r, i, 'source')}</td><td class="pre s" data-l="${esc(cols[1])}">${!ed && !PRINT && r.target ? `<button class="cp" data-act="copy" data-arg="${esc(r.target)}" title="複製" aria-label="複製這句繁中">${svg(ICON.copy)}</button>` : ''}<b>${c(r, i, 'target')}</b></td><td class="pre" data-l="位置與備註">${c(r, i, 'note')}</td>${ed ? `<td>${btn('rmLoc', '移除', 'xs bad', i)}</td>` : ''}</tr>`).join('')}</tbody></table></div></section>`;
+  }
+};
+function boardTable(v, b) {
+  const ed = editing(), [r] = ratioOf(v);
+  return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 0, ed ? btn('addShot', '新增一鏡', 'xs') : '')}
+    <div class="wrap st"><table class="bt stk"><thead><tr><th style="width:${ed ? 176 : 120}px">鏡號</th><th style="width:25%">畫面</th><th class="v">旁白</th><th class="s">字幕 / 字卡</th><th style="width:12%">音效 / BGM</th><th style="width:21%">素材</th></tr></thead><tbody>${v.storyboard.map((s, i) => { const p = b + `storyboard.${i}.`; return `<tr><td style="--k:var(--k-${s.sourceKind})"><button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button>${ed ? `<div class="ef">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}<span>${btn('moveShot', '↑', 'xs', i + ',-1')}${btn('moveShot', '↓', 'xs', i + ',1')}${btn('delShot', '刪除', 'xs bad', i)}</span></div>` : ` <b class="num">${esc(s.timecode)}</b><br><span class="sm">${esc(s.segment)}</span><br><span class="sm mute">${KIND[s.sourceKind]}</span>`}</td>
+      <td class="pre" data-img="${i}" data-l="畫面">${s.image ? `<img class="ti" style="aspect-ratio:${r.replace(':', '/')}" src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : ''}${tx(p + 'visual', s.visual)}${s.specialNote || ed ? `<div class="warn">${ed ? tx(p + 'specialNote', s.specialNote, { ph: '特別注意' }) : '注意：' + esc(s.specialNote)}</div>` : ''}</td>
+      ${['voiceoverText', 'subtitleText', 'audioCue'].map((k, j) => `<td class="pre ${j < 2 ? (s[k].trim() ? 'vs'[j] : 'off') : ''}" data-l="${['旁白', '字幕 / 字卡', '音效 / BGM'][j]}">${ed ? tx(p + k, s[k]) : esc(s[k].trim() || ['無旁白', '不上字', ''][j])}</td>`).join('')}
+      <td data-l="素材">${s.assets.map(a => `<div class="sm"><b class="num aid">${esc(a.assetId)}</b> ${esc(a.label || a.tag)}${a.timeRange ? ` <span class="num mute">${esc(a.timeRange)}</span>` : ''}</div>`).join('') || '<span class="mute sm">未指定</span>'}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+}
+function ln(s) {
+  return (!s.voiceoverText.trim() && !s.subtitleText.trim() ? '<div class="mute sm">無旁白，無字幕</div>' : (s.voiceoverText.trim() ? `<div class="ln v"><b>旁白</b><p class="pre">${esc(s.voiceoverText)}</p></div>` : '<div class="ln o"><b>旁白</b>無</div>')
+      + (s.subtitleText.trim() ? `<div class="ln s"><b>字幕 / 字卡</b><p class="pre">${esc(s.subtitleText)}</p></div>` : '<div class="ln o"><b>字幕 / 字卡</b>無</div>'))
+    + (s.specialNote ? `<div class="ln n"><b>注意</b><p class="pre">${esc(s.specialNote)}</p></div>` : '');
+}
+function pageHtml(key, v, vi) { const [k, i] = key.split(':'); return P[k](v, `videos.${vi}.`, +i); }
+
+function rowsHtml() {
+  const q = S.q.trim().toLowerCase();
+  const l = S.list.filter(r => { const p = proj(r); return (!S.lf || p.lang === S.lf) && (!q || (r.title + r.vids + p.name + p.lang).toLowerCase().includes(q)); });
+  if (!l.length) return `<p class="mute">${q || S.lf ? '找不到符合的工單。' : '還沒有工單。轉換過的工單會自動存在這裡。'}</p>`;
+  const row = r => `<div class="row"><button data-act="open" data-arg="${r.id}"><b>${esc(nice(r.title))}</b><span class="sm mute">${r.n} 支影片${r.dues?.length > 1 ? '，交期 ' + esc(r.dues.map(x => x.date.slice(5).replace('-', '/')).join('、')) : r.due ? '，交期 ' + esc(r.due) : ''}${r.todo ? `，<span style="color:var(--bad)">${r.todo} 項待確認</span>` : ''}，${new Date(r.at).toLocaleDateString('zh-TW')} 更新</span></button><span class="b">${btn('editOrder', '編輯', 'xs', r.id)}${btn('pin', r.pin ? '取消釘選' : '釘選', 'xs', r.id)}${btn('del', '刪除', 'xs bad', r.id)}</span></div>`;
+  return [...tree(l)].map(([k, g]) => `<section class="pj"><div class="ph"><h3>${esc(k)}</h3><span class="sm mute">${[...g.values()].flat().length} 份</span>${btn('editProj', svg(ICON.pen) + '改名', 'xs', k)}</div>${[...g].map(([lang, rs]) => `<div class="lg"><span class="chip lang">${lang}</span><div class="rows">${rs.map(row).join('')}</div></div>`).join('')}</section>`).join('<hr>');
+}
+function home() {
+  const langs = Safe.LANGS.filter(x => S.list.some(r => proj(r).lang === x)); if (!langs.includes(S.lf)) S.lf = '';
+  return `<section class="page"><div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">Excel、HTML、PowerPoint、Word、PDF、文字檔，可一次多個。檔案只在這台裝置處理，不會上傳。</span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}</div></div>
+    <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length > 3 || S.q ? `<input class="in" id="q" style="width:260px" placeholder="搜尋專案、工單、影片" value="${esc(S.q)}">` : ''}${btn('safety', '資料管理')}</div></div>
+    <div id="rows">${rowsHtml()}</div></section>`;
+}
+
+function sideTree(inOrder) {
+  const vids = !inOrder ? '' : `<nav class="vids">${S.doc.videos.map((x, i) => `<button class="${i === S.vi ? 'on' : ''}" data-act="video" data-arg="${i}" title="${esc(x.title)}"><span class="num">${pad(i + 1)}</span><span class="vt">${esc(split(x.title)[0])}</span>${todo(x).length ? `<em class="num" title="${todo(x).length} 項待確認">${todo(x).length}</em>` : '<i></i>'}${split(x.title)[1] ? `<small>${esc(split(x.title)[1])}</small>` : ''}</button>`).join('')}</nav>`, cur = inOrder && proj(S.ro ? S.doc.meta : S.row);
+  if (S.ro) return `<nav class="ptree" aria-label="影片"><div class="pn"><span>${esc(cur.name)}</span><small>${cur.lang}</small></div><p class="on1">${esc(nice(S.doc.meta.batchTitle))}</p>${vids}</nav>`;
+  const t = tree(S.list); if (!t.size) return '';
+  const opt = r => `<option value="${r.id}"${inOrder && r.id === S.row.id ? ' selected' : ''}>${esc(shortName(r))}</option>`;
+  return `<select class="in jump" id="jump" aria-label="切換工單">${inOrder ? '' : '<option value="">選擇工單</option>'}${[...t].map(([k, g]) => [...g].map(([lang, rs]) => `<optgroup label="${esc(k)}｜${lang}">${rs.map(opt).join('')}</optgroup>`).join('')).join('')}</select>
+    <nav class="ptree" aria-label="專案與工單">${[...t].map(([k, g]) => {
+      const open = S.fold[k] ?? (!inOrder || cur.name === k);
+      return `<div class="pn${cur && cur.name === k ? ' now' : ''}"><button data-act="fold" data-arg="${esc(k)}" aria-expanded="${open}"><span class="ar">${ARROW[1]}</span><span>${esc(k)}</span><small class="num">${[...g.values()].flat().length}</small></button></div>${open ? [...g].map(([lang, rs]) => `<div class="ln1">${lang}</div>${rs.map(r => inOrder && r.id === S.row.id ? `<div class="od"><p class="on1" title="${esc(nice(r.title))}">${esc(shortName(r))}</p>${vids}</div>` : `<button class="ob" data-act="open" data-arg="${r.id}" title="${esc(nice(r.title))}">${esc(shortName(r))}</button>`).join('')}`).join('') : ''}`;
+    }).join('')}</nav>`;
+}
+// 整頁重畫會弄丟鍵盤焦點：記下原本在哪個控制項，畫完再放回去
+const AREAS = '.rail,.top,.shots,.pager,.page';
+const focusKey = e => [e.closest(AREAS)?.classList[0], e.id, e.dataset.act, e.dataset.arg, e.dataset.path, e.dataset.as].join('\n');
+function refocus(key) {
+  const all = [...document.querySelectorAll('#app :is(button,input,select,textarea,[tabindex])')];
+  let el = all.find(e => !e.disabled && focusKey(e) === key);
+  if (!el) { el = $('.stage .page'); if (el) el.tabIndex = -1; } // 原控制項已不存在或停用
+  el?.focus({ preventScroll: true });
+}
+// 橫向捲動列：讓選中的項目留在畫面內
+function center(sel) {
+  const d = $(sel), on = d?.querySelector('.on'); if (!on) return;
+  const a = d.getBoundingClientRect(), b = on.getBoundingClientRect();
+  d.scrollLeft += b.left - a.left - (a.width - b.width) / 2;
+}
+let byKey = false;
+addEventListener('keydown', () => byKey = true, true); addEventListener('pointerdown', () => byKey = false, true);
+function render(keep) {
+  const had = byKey && $('#app').contains(document.activeElement) && document.activeElement, key = had && focusKey(had);
+  const app = $('#app'), old = $('.stage .page')?.scrollTop, oldV = $('.ptree')?.scrollTop, inOrder = S.view === 'order' && S.doc;
+  app.className = (S.nar && inOrder ? 'nar ' : '') + (S.show && inOrder ? 'show' : '');
+  let main;
+  if (inOrder) {
+    const v = V(), pg = pages(v); if (!pg.some(p => p[0] === S.page)) S.page = 'overview';
+    const at = pg.findIndex(p => p[0] === S.page), tab = inBoard() ? 'board' : S.page;
+    main = `<div class="top"><button type="button" class="round" data-act="nar" aria-label="${S.nar ? '顯示側欄' : '收起側欄'}" title="${S.nar ? '顯示側欄' : '收起側欄'}">${svg(ICON.side)}</button><nav class="tabs" aria-label="章節">${chapters(v).map((p, i) => `<button class="${p[0] === tab ? 'on' : ''}" data-act="go" data-arg="${p[0]}"><b class="num">${i + 1}</b>${p[1]}${lk(v, p[0]) ? `<span class="lki" title="已鎖定">${svg(ICON.lock)}</span>` : ''}${p[0] === 'delivery' && todo(v).length ? `<em title="${todo(v).length} 項待確認">待確認 ${todo(v).length}</em>` : ''}</button>`).join('')}</nav>${btn('show', '簡報模式')}${S.ro ? btn('print', '列印 / PDF', 'go') : btn('export', '匯出')}</div>
+      <div class="stage">${pageHtml(S.page, v, S.vi)}</div>
+      ${S.show ? `<div class="pager">${turn(-1, !at, '上一頁')}<span class="num">${at + 1} / ${pg.length}</span>${turn(1, at >= pg.length - 1, '下一頁')}${btn('show', '結束簡報', 'xs')}</div>` : ''}`;
+  } else main = `<div class="stage" style="padding:16px">${S.view === 'cal' ? calHtml() : home()}</div>`;
+  app.innerHTML = `<aside class="rail"><div class="logo">${LOGO}影片工單翻譯蒟蒻</div>${S.ro ? '' : `<button class="imp" data-act="import">${svg(ICON.up)}匯入工單</button><button class="lib" data-act="home"><span>${svg(ICON.lib)}工單庫</span><span class="num">${S.list.length}</span></button><button class="lib cal" data-act="cal"><span>${svg(ICON.cal)}日曆與提醒</span><span class="num calbadge"${alerts().length ? '' : ' hidden'}>${alerts().length}</span></button>`}
+    ${sideTree(inOrder)}
+<p class="priv">${svg(ICON.lock)}<span>${S.ro ? '這是離線單檔，內容都在本頁內，不會連到網路。' : '所有檔案只在這台電腦的瀏覽器內讀取與儲存，不會上傳到任何伺服器。'}</span></p></aside><main class="main">${main}</main>`;
+  if (keep && old) $('.stage .page').scrollTop = old;
+  if (oldV && $('.ptree')) $('.ptree').scrollTop = oldV;
+  const pk = S.view + (S.row?.id || '') + S.vi + S.page; if (pk !== S.pk) { S.pk = pk; $('.stage .page')?.classList.add('enter'); }
+  center('.tabs'); center('.strip'); tourDraw();
+  if (key) refocus(key);
+}
+
+/* ---------- 儲存 ---------- */
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const vDue = (doc, v) => parseDue(v.delivery.dueDate.value) || parseDue(doc.meta.dueDate);
+const dueGroups = doc => { const g = new Map(); doc.videos.forEach((v, i) => { const d = vDue(doc, v); if (d) (g.get(d) || g.set(d, []).get(d)).push(v.code || String(i + 1).padStart(2, '0')); }); return [...g].map(([date, codes]) => ({ date, codes })).sort((a, b) => a.date.localeCompare(b.date)); };
+// 舊版存的工單列沒有逐支影片的交期，開啟時補算一次（只補 dues，不動更新時間）
+async function backfillDues() {
+  let ch = false;
+  for (const r of [...S.list]) { if (r.dues) continue; try { const doc = await Store.doc(r.id); if (!doc) continue; const row = { ...r, dues: dueGroups(doc) }; await Store.save(row); S.list = S.list.map(x => x.id === r.id ? row : x); ch = true; } catch {} }
+  if (ch) { render(true); tick(); }
+}
+const rowOf = (id, doc, old = {}) => ({ ...old, id, title: doc.meta.batchTitle, proj: doc.meta.project || '', lang: doc.meta.lang || '', game: doc.meta.gameName, n: doc.videos.length, vids: doc.videos.map(v => v.code + v.title).join(' '), due: doc.videos[0].delivery.dueDate.value || doc.meta.dueDate, dues: dueGroups(doc), todo: doc.videos.reduce((a, v) => a + todo(v).length, 0), at: Date.now() });
+let timer = 0;
+function dirty() { if (S.ro || !S.row) return; clearTimeout(timer); timer = setTimeout(flush, 500); }
+async function flush() {
+  if (!timer || !S.row || !S.doc) return;
+  clearTimeout(timer); timer = 0;
+  S.row = rowOf(S.row.id, S.doc, S.row);
+  S.list = [...S.list.filter(r => r.id !== S.row.id), S.row];
+  try { await Store.save(S.row, S.doc); } catch (e) { toast('自動儲存失敗：' + e.message + '，請先匯出備份'); }
+}
+// 改專案名稱 / 語系 / 工單名稱，不影響「更新日期」排序
+async function setMeta(id, patch) {
+  await flush();
+  const old = S.list.find(r => r.id === id), mine = S.row?.id === id, doc = mine ? S.doc : await Store.doc(id); if (!doc) return;
+  Object.assign(doc.meta, patch);
+  const row = { ...rowOf(id, doc, old), at: old.at };
+  S.list = S.list.map(r => r.id === id ? row : r); if (mine) S.row = row;
+  await Store.save(row, doc);
+}
+const projSel = (id, cur) => dd(id, cur, [...tree(S.list).keys()], { what: '專案名稱' });
+const readProj = id => { const v = $('#' + id).value; return (v === '__new' ? $('#' + id + 'n').value : v).trim(); };
+function rebuild(v) {
+  const used = new Set(v.storyboard.flatMap(s => s.assets.map(a => a.assetId)).filter(Boolean));
+  const extra = v.assetsSummary.filter(r => !used.has(r.assetId) && !r.usedInShots.some(u => /^#\d/.test(u))).map(r => ({ ...r, assetId: '', usedInDefault: r.usedInShots[0] }));
+  v.storyboard.forEach((s, i) => { s.index = i + 1; s.assets.forEach(a => a.assetId = ''); });
+  v.assetsSummary = Parser.buildAssets(v.storyboard, extra);
+}
+function endEdit() { if (!S.edit) return; S.edit = false; S.doc.videos.forEach(rebuild); dirty(); }
+async function addDoc(doc, fresh) {
+  doc = Safe.doc(doc); if (fresh) doc.videos.forEach(rebuild);
+  const row = rowOf(newId(), doc); await Store.save(row, doc); S.list.push(row);
+  return { row, doc };
+}
+function show(o) { Object.assign(S, { view: 'order', row: o.row, doc: o.doc, vi: 0, page: 'overview', edit: false }); render(); }
+async function leave() { if (S.doc) endEdit(); await flush(); }
+
+/* ---------- 匯入 ---------- */
+async function importFiles(files) {
+  await leave();
+  let last, ok = 0; const bad = [], extra = new Set();
+  // 品牌預設先匯入，同批的工單才套得到
+  for (const f of [...files].sort((a, b) => /\.json$/i.test(b.name) - /\.json$/i.test(a.name))) {
+    try {
+      const isJson = /\.json$/i.test(f.name);
+      if (f.size > (isJson ? 300 : 40) * 1048576) throw new Error('檔案太大');
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      if (isJson) {
+        const j = JSON.parse(new TextDecoder().decode(bytes));
+        if (j.type === 'konjac-backup') {
+          let skip = 0;
+          for (const d of j.orders || []) {
+            const doc = Safe.doc(d), key = doc.videos.map(v => v.code + v.title).join(' ');
+            if (S.list.some(r => r.title === doc.meta.batchTitle && r.n === doc.videos.length && r.vids === key)) { skip++; continue; }
+            last = await addDoc(doc); ok++;
+          }
+          if (skip) extra.add(`${skip} 份工單已存在，已略過`);
+          if (Array.isArray(j.brands)) await mergeBrands(j.brands);
+          if (Array.isArray(j.reminders)) { const have = new Set(S.rem.map(x => x.id)); const add = j.reminders.filter(x => x && typeof x.title === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && !have.has(String(x.id))).map(x => ({ id: String(x.id || newId()).slice(0, 40), title: x.title.slice(0, 200), date: x.date, time: /^\d{2}:\d{2}$/.test(x.time) ? x.time : '', oid: '', done: !!x.done })); S.rem.push(...add); await saveRem(); }
+          if (Array.isArray(j.words)) { S.words = [...new Set([...S.words, ...Safe.strs(j.words)])]; await Store.set('words', S.words); }
+          extra.add('備份已還原');
+        } else if (Array.isArray(j.brands)) extra.add(`已匯入 ${await mergeBrands(j.brands)} 個品牌預設`);
+        else { last = await addDoc(j); ok++; }
+      } else {
+        const r = await Parser.parseInput({ bytes, fileName: f.name, brands: S.brands });
+        for (const s of r.doc.videos.flatMap(v => v.storyboard)) if (s.pic) try { s.image = await toJpeg(new Blob([s.pic.bytes], { type: s.pic.type })); } catch {}
+        if (!r.doc.videos.some(v => v.storyboard.length)) throw new Error('沒有讀到可用的內容（檔案是空的，或格式無法辨識）');
+        if (S.list.some(x => x.title === r.doc.meta.batchTitle)) extra.add('同名工單已存在，另存新的一份');
+        last = await addDoc(r.doc, true); ok++;
+      }
+    } catch (e) { bad.push(`${f.name}：${e.message}`); }
+  }
+  if (ok === 1) show(last); else { if (ok) S.view = 'home'; render(); }
+  if (bad.length) dlg(`<h2>有 ${bad.length} 個檔案沒有成功</h2><ul>${bad.map(b => `<li>${esc(b)}</li>`).join('')}</ul>`);
+  else toast([ok ? `已轉換 ${ok} 份工單` : '', ...extra].filter(Boolean).join('；') || '沒有可匯入的內容');
+}
+async function mergeBrands(list) { const b = Safe.brands(list); S.brands = [...S.brands.filter(x => !b.some(y => y.id === x.id)), ...b]; await Store.set('brands', S.brands); return b.length; }
+function pick(accept, multi, fn) { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multi; i.onchange = () => i.files.length && fn([...i.files]); i.click(); }
+async function setImage(i, file) {
+  if (lk(V(), 'board')) return toast('分鏡頁已鎖定，請先解除');
+  try {
+    if (!/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) throw new Error('請用 PNG、JPG 或 WebP 圖片');
+    V().storyboard[i].image = await toJpeg(file); dirty(); render(true);
+  } catch (e) { toast('圖片無法加入：' + e.message); }
+}
+async function toJpeg(file) {
+    const bm = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k));
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bm, 0, 0, c.width, c.height); // 重新編碼，同時清掉 EXIF / GPS
+    return c.toDataURL('image/jpeg', 0.84);
+}
+
+/* ---------- 對話框 ---------- */
+function dlg(html) {
+  document.querySelector('dialog')?.remove();
+  const d = document.createElement('dialog'); d.innerHTML = `<div class="f">${html}<div class="e">${btn('close', '關閉')}</div></div>`; document.body.append(d); d.addEventListener('close', () => d.remove());
+  const foot = d.querySelector('.f > .e:last-child'), acts = foot.previousElementSibling;
+  if (acts?.matches('.e:not([style])')) { acts.prepend(...foot.children); foot.remove(); }
+  d.showModal(); return d;
+}
+function ask(title, body, yes) { return new Promise(ok => { const d = dlg(`<h2>${esc(title)}</h2><p>${esc(body)}</p><div class="e"><button type="button" class="btn go" data-yes>${yes}</button></div>`); let r = false; d.querySelector('[data-yes]').onclick = () => { r = true; d.close(); }; d.addEventListener('close', () => ok(r)); }); }
+function exportDlg() {
+  if (S.edit) { endEdit(); render(true); }
+  const c = {}; Safe.mask(S.doc, S.words, c);
+  const n = Object.entries(c), pics = S.doc.videos.reduce((a, v) => a + v.storyboard.filter(s => s.image).length, 0);
+  dlg(`<h2>匯出這份工單</h2>
+    <label class="o"><input type="radio" name="mk" value="1" checked><span><b>遮蔽版</b><br><span class="sm">${n.length ? '會遮蔽 ' + n.map(([k, x]) => `${k} ${x} 處`).join('、') + '。路徑只留檔名。' : '沒有偵測到路徑、Email、電話、網址、金鑰等敏感內容。'}</span></span></label>
+    <label class="o"><input type="radio" name="mk" value="0"><span><b>完整版，限內部</b><br><span class="sm">保留所有路徑與連結。</span></span></label>
+    <p class="sm mute">人名、檔名、未公開活動、禮包碼${pics ? `，以及 ${pics} 張圖片的內容` : ''}無法自動判斷，給外部前請自己看過。要固定遮蔽的字詞可在工單庫的「資料管理」設定。</p>
+    <div class="e">${btn('xHtml', '下載單檔 HTML', 'go')}${btn('print', '列印 / PDF')}${btn('xJson', '下載 JSON')}</div>`);
+}
+const outDoc = () => { const r = document.querySelector('dialog input[name=mk]:checked'), m = !S.ro && (!r || r.value === '1'); return { doc: m ? Safe.mask(S.doc, S.words) : S.doc, tag: m ? '_遮蔽版' : '_完整版_限內部' }; };
+const BPH = { name: '例如：範例遊戲', displayName: '例如：《範例遊戲》繁體中文版', keywords: '例如：範例遊戲，Example Game', 'defaults.rating': '例如：輔導級 12+，標章放左下角、顯示 5 秒', 'defaults.copyright': '例如：© 2026 Example Co., Ltd. All Rights Reserved.', 'defaults.specs': '例如：1920×1080（16:9）、1080×1920（9:16）', 'defaults.resizeRule': '例如：以 16:9 為主，其餘依安全區重新裁切', 'defaults.logo': '例如：右上角，全片顯示，不遮擋字幕', 'defaults.endcard': '例如：最後 3 秒，LOGO＋下載按鈕', 'defaults.frame': '例如：不加影片框', 'defaults.cta': '例如：立即下載', 'defaults.namingRule': '例如：日期_遊戲_版本_尺寸', defaultCompliance: '例如：不得出現競品名稱（一行一項）' };
+function brandsDlg() {
+  dlg(`<h2>品牌預設</h2><p class="sm mute">工單沒寫的交付規格（分級、CR、LOGO、尾卡…），會用這裡的內容補上並標成「自動帶入」。只存在這台裝置，不會放上 GitHub。</p>
+    <ol class="sm"><li>按「新增品牌」，每個欄位都有範例文字可參考。</li><li>「偵測關鍵字」填工單裡會出現的遊戲名稱，之後匯入的工單才會自動套用。</li><li>沒有現成資料？先「下載範本」，照格式改好再用「匯入品牌檔」。</li></ol>
+    <div class="e" style="justify-content:flex-start">${btn('brAdd', '新增品牌', 'go')}${btn('brTemplate', '下載範本')}${btn('brImport', '匯入品牌檔')}${S.brands.length ? btn('brExport', '匯出') : ''}</div>${S.brands.length ? '' : '<p class="sm mute">還沒有品牌預設。</p>'}
+    ${S.brands.map((b, i) => `<details><summary><b>${esc(b.name)}</b></summary><div class="f" style="margin-top:10px">${[['name', '名稱'], ['displayName', '顯示全名'], ['keywords', '偵測關鍵字（用逗號分開）'], ...Object.entries(DL).filter(x => x[0] !== 'dueDate').map(([k, l]) => ['defaults.' + k, l]), ['defaultCompliance', '固定提醒（一行一項）']].map(([k, l]) => { const x = k.startsWith('defaults.') ? b.defaults[k.slice(9)] : b[k]; return `<label class="sm">${l}<textarea class="in" style="min-height:38px" rows="1" placeholder="${esc(BPH[k] || '')}" data-brand="${i}.${k}">${esc(Array.isArray(x) ? x.join(k === 'keywords' ? '，' : '\n') : x)}</textarea></label>`; }).join('')}<div class="e">${S.doc && S.view === 'order' ? btn('brApply', '套用到目前工單', 'xs', b.id) : ''}${btn('brDel', '刪除品牌', 'xs bad', i)}</div></div></details>`).join('')}`);
+}
+function safetyDlg() {
+  dlg(`<h2>資料管理</h2><ul class="sm"><li>工單、圖片、品牌預設只存在這台裝置的瀏覽器，沒有伺服器、Cookie 或追蹤；頁面的安全規則（CSP）也禁止程式對外傳送資料。</li><li>換裝置不會自動同步，清除瀏覽資料也會一起清掉，請定期備份。公用電腦用完請按「清除全部資料」。</li></ul>
+    <details open><summary><b>① 備份與還原</b></summary><ol class="sm"><li>按「下載完整備份」，會得到 <b>工單備份_內部_日期.json</b>（含工單、圖片、品牌預設、遮蔽字詞）。</li><li>換電腦、換瀏覽器或資料被清掉後，開啟<b>同一個網頁</b>，按「還原備份」選這個檔案即可讀回。</li><li>還原是「加進」現有清單，不會覆蓋；工單名稱與影片內容都相同的會自動略過，不會重複。</li></ol></details>
+    <details open><summary><b>② 固定遮蔽字詞</b></summary><p class="sm mute">匯出「遮蔽版」時，下面這些字會自動變成 ＊＊＊。適合人名、未公開角色代號、內部專案名。一行填一個，不分大小寫；路徑、Email、電話、網址會自動遮蔽，不必填。</p><textarea class="in" id="words" placeholder="範例（照格式填自己的）：&#10;王小明&#10;PROJECT-X&#10;未公開角色代號">${esc(S.words.join('\n'))}</textarea></details>
+    <details><summary><b>③ 品牌預設</b></summary><ol class="sm"><li>按「品牌預設」→「新增品牌」，欄位內有範例文字可參考，也可先「下載範本」。</li><li>填好遊戲名稱關鍵字與分級、CR、LOGO、尾卡等常用規格。</li><li>之後匯入的工單若沒寫這些規格，會自動帶入並標示「自動帶入」，請到交付頁確認。</li></ol></details>
+    <div class="e" style="justify-content:flex-start">${btn('backup', '下載完整備份', 'go')}${btn('import', '還原備份')}${btn('brands', '品牌預設')}</div><p class="sm mute">備份檔含未遮蔽的內容，請勿放到 GitHub 或公開空間。</p>`).querySelector('.f > .e:last-child').insertAdjacentHTML('afterbegin', btn('wipe', '清除全部資料', 'bad'));
+}
+/* ---------- 列印 ---------- */
+function fillPrint(doc) {
+  PRINT = true; const keep = S.doc; S.doc = doc;
+  $('#print').innerHTML = doc.videos.map((v, i) => pages(v).filter(p => !p[0].startsWith('shot')).map(p => pageHtml(p[0], v, i)).join('')).join('');
+  S.doc = keep; PRINT = false;
+}
+addEventListener('beforeprint', () => { if (!$('#print').innerHTML && S.doc) fillPrint(outDoc().doc); });
+addEventListener('afterprint', () => { $('#print').innerHTML = ''; });
+
+/* ---------- 日曆與提醒 ---------- */
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
+const todayS = () => ymd(new Date());
+const parseDue = t => { const m = String(t || '').match(/(\d{4})\s*[-\/.年]\s*(\d{1,2})\s*[-\/.月]\s*(\d{1,2})/); return m ? m[1] + '-' + pad(m[2]) + '-' + pad(m[3]) : ''; };
+const orderName = id => { const r = S.list.find(x => x.id === id); return r ? shortName(r) : ''; };
+function events() {
+  const dues = S.list.flatMap(r => { const gs = r.dues || (parseDue(r.due) ? [{ date: parseDue(r.due), codes: [] }] : []); return gs.map(g => { const key = gs.length > 1 ? r.id + '|' + g.date : r.id; return { k: 'due', id: 'd' + key, dkey: key, date: g.date, time: '', title: shortName(r) + (gs.length > 1 && g.codes.length ? '（' + g.codes.join('、') + '）' : ''), oid: r.id, done: !!S.cfg.dueDone?.[key], proj: proj(r).name }; }); }).filter(e => !S.cfg.dueHide?.[e.dkey]);
+  const rems = S.rem.map(x => ({ k: 'rm', id: x.id, date: x.date, time: x.time || '', title: x.title, oid: x.oid || '', done: !!x.done, proj: (S.list.find(r => r.id === x.oid) ? proj(S.list.find(r => r.id === x.oid)).name : x.proj || '') }));
+  return [...dues, ...rems].sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+}
+const hue = n => [...String(n)].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 7);
+const projTag = n => n ? '<span class="pt" style="--h:' + hue(n) + '">' + esc(n) + '</span>' : '';
+function alerts() { const t = todayS(), hi = addDays(t, S.cfg.lead), lo = addDays(t, -30); return events().filter(e => !e.done && (e.k === 'rm' ? e.date <= t : e.date >= lo && e.date <= hi)); }
+function rel(d) { const t = todayS(), n = Math.round((new Date(d + 'T00:00') - new Date(t + 'T00:00')) / 864e5); return n === 0 ? '今天' : n === 1 ? '明天' : n > 1 ? n + ' 天後' : '逾期 ' + -n + ' 天'; }
+const evRow = e => { const key = e.k === 'due' ? 'due:' + e.dkey : e.id; return '<div class="ei ' + e.k + (e.done ? ' done' : '') + '">' + '<button type="button" class="ck" data-act="remDone" data-arg="' + key + '" aria-pressed="' + !!e.done + '" aria-label="標記完成">' + (e.done ? svg('<path d="M5 12l5 5 9-10"/>') : '') + '</button>' + '<div>' + (e.k === 'due' ? '<span class="tag">交期</span> ' : '') + projTag(e.proj) + '<b>' + esc(e.title) + '</b><span class="sm mute">' + e.date.slice(5).replace('-', '/') + (e.time ? ' ' + e.time : '') + '　' + rel(e.date) + (e.k === 'rm' && e.oid && orderName(e.oid) ? '｜' + esc(orderName(e.oid)) : '') + '</span></div><span class="b">' + btn('dateEdit', '改日期', 'xs', (e.k === 'due' ? 'd|' + e.oid + '|' + e.date : 'r|' + e.id)) + (e.oid && S.list.some(r => r.id === e.oid) ? btn('open', '開啟', 'xs', e.oid) : '') + btn('remDel', '刪除', 'xs bad', key) + '</span></div>'; };
+const list = (es, none) => es.length ? '<div class="eis">' + es.map(evRow).join('') + '</div>' : '<p class="sm mute">' + none + '</p>';
+function calHtml() {
+  const t = todayS(); if (!S.cm) { const n = new Date(); S.cm = { y: n.getFullYear(), m: n.getMonth() + 1 }; } if (!S.cd) S.cd = t;
+  const { y, m } = S.cm, ev = events(), by = {}; for (const e of ev) (by[e.date] ||= []).push(e);
+  const start = new Date(y, m - 1, 1 - new Date(y, m - 1, 1).getDay());
+  const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), s = ymd(d), es = by[s] || [];
+    return '<div class="cd' + (d.getMonth() !== m - 1 ? ' out' : '') + (s === t ? ' today' : '') + (s === S.cd ? ' sel' : '') + '" role="button" tabindex="0" data-act="calPick" data-arg="' + s + '" aria-label="' + s + '，' + es.length + ' 項"><span class="n num">' + d.getDate() + '</span><div class="evs">' + es.slice(0, 3).map(e => '<span class="ev ' + e.k + (e.done ? ' done' : '') + '" style="--h:' + hue(e.proj) + '" title="' + esc((e.proj ? e.proj + '｜' : '') + e.title) + '">' + esc(e.title) + '</span>').join('') + (es.length > 3 ? '<span class="more2">+' + (es.length - 3) + '</span>' : '') + '</div></div>'; }).join('');
+  // 三區互不重複：待處理 → 當日（選到的那天）→ 未來事項
+  const al = alerts(), alIds = new Set(al.map(e => e.id)), day = (by[S.cd] || []).filter(e => !alIds.has(e.id)), dayIds = new Set(day.map(e => e.id));
+  const soon = ev.filter(e => !e.done && e.date > t && e.date <= addDays(t, 14) && !alIds.has(e.id) && !dayIds.has(e.id));
+  return '<section class="page">' + hd(null, 'cal', '日曆與提醒', '', btn('remNew', svg(ICON.bell) + '新增提醒', 'go xs', S.cd) + btn('calIcs', '匯出 .ics', 'xs') + btn('calCfg', '提醒設定', 'xs')) +
+    '<div class="cal"><div><div class="cnav"><button type="button" class="round" data-act="calGo" data-arg="-1" aria-label="上個月">' + ARROW[-1] + '</button><b class="num">' + y + ' 年 ' + m + ' 月</b><button type="button" class="round" data-act="calGo" data-arg="1" aria-label="下個月">' + ARROW[1] + '</button>' + btn('calGo', '今天', 'xs', 'today') + '</div>' +
+    '<div class="cgrid">' + ['日', '一', '二', '三', '四', '五', '六'].map(w => '<span class="cw">' + w + '</span>').join('') + cells + '</div>' +
+    '<div class="clg"><span class="li"><span class="ev due">交期</span>工單交期（自動）</span><span class="li"><span class="ev rm">提醒</span>自己新增的提醒</span>' + [...new Set(ev.map(e => e.proj).filter(Boolean))].map(n => '<span class="li"><i class="sw" style="--h:' + hue(n) + '"></i>' + esc(n) + '</span>').join('') + '</div></div>' +
+    '<div class="cside"><div><h3 class="h3">待處理<span class="cnt">' + al.length + '</span></h3>' + list(al, '沒有逾期、今天或快到期的項目。') + '</div>' +
+    '<div><h3 class="h3">當日<span class="cnt">' + day.length + '</span><span class="dt">' + S.cd.slice(5).replace('-', '/') + '</span></h3>' + list(day, '這天沒有其他項目。') + '</div>' +
+    '<div><h3 class="h3">未來事項<span class="cnt">' + soon.length + '</span><span class="dt">14 天內</span></h3>' + list(soon, '未來兩週沒有排定的項目。') + '</div></div></div></section>';
+}
+function remDlg(date) {
+  dlg('<h2>新增提醒</h2><label class="fl"><span>提醒內容</span><input class="in" id="rt" placeholder="例如：確認尾卡素材"></label><div class="fg" style="grid-template-columns:1fr 1fr"><div class="fl" role="group" aria-label="日期"><span>日期</span>' + dpHtml('rd', date || todayS()) + '</div><div class="fl" role="group" aria-label="時間"><span>時間（選填）</span>' + tpHtml('rtm', '') + '</div></div><div class="fl" role="group" aria-label="關聯工單"><span>關聯工單（選填）</span>' + dd('ro', '', [['', '不關聯工單'], ...S.list.map(r => [r.id, shortName(r)])], { fixed: 1 }) + '</div><div class="fl" role="group" aria-label="大專案"><span>大專案（沒關聯工單時可自己選）</span>' + dd('rp', '', [['', '不指定'], ...[...tree(S.list).keys()].map(k => [k, k])], { fixed: 1 }) + '</div><div class="e">' + btn('remSave', '儲存', 'go') + '</div>');
+}
+const WK = ['日', '一', '二', '三', '四', '五', '六'];
+const dpHtml = (id, val) => { const [y, m] = (val || todayS()).split('-').map(Number); return '<div class="dp dd" data-y="' + y + '" data-m="' + m + '"><input type="hidden" id="' + id + '" value="' + esc(val || '') + '"><button type="button" class="in ddb" data-act="dpOpen" aria-haspopup="dialog" aria-expanded="false"><span>' + (val ? val.replace(/-/g, '/') : '選擇日期') + '</span>' + svg(ICON.cal) + '</button><div class="dpp" hidden></div></div>'; };
+function dpDraw(w) {
+  const y = +w.dataset.y, m = +w.dataset.m, sel = w.querySelector('input').value, t = todayS(), start = new Date(y, m - 1, 1 - new Date(y, m - 1, 1).getDay());
+  const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), s = ymd(d); return '<button type="button" class="dpc' + (d.getMonth() !== m - 1 ? ' out' : '') + (s === t ? ' today' : '') + (s === sel ? ' sel' : '') + '" data-act="dpPick" data-arg="' + s + '">' + d.getDate() + '</button>'; }).join('');
+  w.querySelector('.dpp').innerHTML = '<div class="dph"><button type="button" class="round" data-act="dpGo" data-arg="-1" aria-label="上個月">' + ARROW[-1] + '</button><b class="num">' + y + ' 年 ' + m + ' 月</b><button type="button" class="round" data-act="dpGo" data-arg="1" aria-label="下個月">' + ARROW[1] + '</button></div><div class="dpg">' + WK.map(x => '<span class="cw">' + x + '</span>').join('') + cells + '</div><div class="dpf">' + btn('dpToday', '今天', 'xs') + btn('dpClear', '清除', 'xs') + '</div>';
+}
+function dpSet(t, v) { const w = t.closest('.dp'); w.querySelector('input').value = v; const [py, pm] = (v || todayS()).split('-').map(Number); w.dataset.y = py; w.dataset.m = pm; w.querySelector('.ddb span').textContent = v ? v.replace(/-/g, '/') : '選擇日期'; const p = w.querySelector('.dpp'); p.hidden = true; w.querySelector('.ddb').setAttribute('aria-expanded', false); }
+const tpHtml = (id, val) => { const [h, mi] = (val || '').split(':'); return '<div class="fg" style="grid-template-columns:1fr 1fr"><input type="hidden" id="' + id + '" value="' + esc(val || '') + '">' + dd(id + 'h', h || '', [['', '不指定'], ...Array.from({ length: 24 }, (_, i) => [pad(i), pad(i) + ' 時'])], { fixed: 1, tp: id }) + dd(id + 'm', mi || '00', Array.from({ length: 12 }, (_, i) => [pad(i * 5), pad(i * 5) + ' 分']), { fixed: 1, tp: id }) + '</div>'; };
+function tpSync(id) { const h = $('#' + id + 'h').value, m = $('#' + id + 'm').value; $('#' + id).value = h === '' ? '' : h + ':' + (m || '00'); }
+const saveRem = () => Promise.all([Store.set('rem', S.rem), Store.set('remcfg', S.cfg)]).catch(() => {});
+function banner(title, body) { const b = $('#remind'); if (!b) return toast(title + '：' + body); b.innerHTML = svg(ICON.bell) + '<div><b>' + esc(title) + '</b><span class="sm">' + esc(body) + '</span></div>' + btn('cal', '查看', 'xs go') + btn('bannerClose', '關閉', 'xs'); b.hidden = false; }
+// 提示音：Web Audio 合成三聲短音，不載入任何檔案；瀏覽器要求先有一次點擊才能發聲
+let AC; const audio = () => AC ||= new (window.AudioContext || window.webkitAudioContext)();
+document.addEventListener('pointerdown', () => { try { audio().resume(); } catch {} }, { once: true });
+function beep() {
+  try {
+    const c = audio(); if (c.state === 'suspended') c.resume();
+    [880, 1175, 880].forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(), t0 = c.currentTime + i * 0.28; o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24); o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + 0.26); });
+  } catch {}
+}
+function tick(first) {
+  const a = alerts(), b = document.querySelector('.calbadge'); if (b) { b.textContent = a.length; b.hidden = !a.length; }
+  const n = new Date(), t = todayS(), hm = pad(n.getHours()) + ':' + pad(n.getMinutes());
+  const fire = (title, body) => {
+    banner(title, body); if (S.cfg.sound) beep();
+    if (S.cfg.notify && 'Notification' in window && Notification.permission === 'granted') try { new Notification(title, { body, requireInteraction: true }); } catch {}
+    if (document.hidden) { const old = document.title.replace(/^🔔 /, ''); document.title = '🔔 ' + title; document.addEventListener('visibilitychange', () => { document.title = old; }, { once: true }); }
+  };
+  if (first && a.length) fire('提醒', '有 ' + a.length + ' 項待處理（含今天與快到期）');
+  tick.f ||= new Set();
+  for (const r of S.rem) if (!r.done && r.date === t && r.time && r.time <= hm && !tick.f.has(r.id) && (first ? false : true)) { tick.f.add(r.id); fire('提醒 ' + r.time, r.title); }
+  if (first) for (const r of S.rem) if (r.date === t && r.time && r.time <= hm) tick.f.add(r.id);
+}
+
+/* ---------- 新手導覽 ---------- */
+const T = { open: false, i: 0 };
+const TOUR = [
+  { t: '歡迎使用', b: '帶你走一遍：匯入工單 → 看分鏡 → 確認交付 → 匯出。右下角「？」可隨時重看，按 ✕ 可關閉。' },
+  { t: '① 匯入工單', b: '按「匯入工單」，或直接把 Excel、PPT、Word、PDF、HTML 檔拖進來。檔案只在這台裝置處理，不會上傳。', sel: '.rail .imp', noRo: 1 },
+  { t: '② 工單庫與專案', b: '轉好的工單依「大專案 → 語系」整理在左側；在工單庫可改專案名稱、釘選或刪除。', sel: '.ptree', noRo: 1 },
+  { t: '③ 章節導覽', b: '上方 1–5 依序是總覽、分鏡、旁白字幕、素材、交付，照順序看就不會漏。也可按數字鍵快速切換。', sel: '.tabs', need: '開啟一份工單後會看到' },
+  { t: '④ 編輯與鎖定', b: '每頁右上角可編輯內容；確認好的頁面可以鎖定，避免誤改。', sel: '.page .tools', need: '開啟一份工單後會看到', noRo: 1 },
+  { t: '⑤ 匯出給外部', b: '「匯出」可下載單檔 HTML、PDF 或 JSON，預設會遮蔽路徑、Email 等敏感內容。', sel: '.top [data-act=export],.top [data-act=print]', need: '開啟一份工單後會看到' },
+  { t: '⑥ 日曆與提醒', b: '左側「日曆與提醒」會把每份工單的交期放上日曆，也能自己新增提醒；快到期的項目會在按鈕上顯示紅色數字。', sel: '.rail .cal', noRo: 1 },
+  { t: '⑦ 資料管理與備份', b: '在工單庫按「資料管理」，可設定固定遮蔽字詞、品牌預設，並下載完整備份。', sel: '[data-act=safety]', need: '回到工單庫畫面會看到', noRo: 1 }
+];
+const tsteps = () => TOUR.filter(x => !(S.ro && x.noRo));
+function tourDraw() {
+  document.querySelectorAll('.tour-hl').forEach(x => x.classList.remove('tour-hl'));
+  const p = $('#tour'), h = $('#help'); if (!p) return;
+  h.hidden = T.open; p.hidden = !T.open; if (!T.open) return;
+  const st = tsteps(), n = st.length; T.i = Math.min(T.i, n - 1); const x = st[T.i], el = x.sel && document.querySelector(x.sel);
+  if (el) { el.classList.add('tour-hl'); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+  p.innerHTML = `<h3><span>${x.t}</span><button type="button" class="x" data-act="tourClose" aria-label="關閉導覽" title="關閉導覽">✕</button></h3><p>${x.b}</p>${!el && x.need ? `<p class="sm mute">目前畫面看不到這個位置，${x.need}。</p>` : ''}<div class="dots" aria-hidden="true">${st.map((_, k) => `<i class="${k === T.i ? 'on' : ''}"></i>`).join('')}</div><div class="e"><button type="button" class="btn xs" data-act="tourGo" data-arg="-1"${T.i ? '' : ' disabled'}>上一步</button><span class="sm mute num">${T.i + 1} / ${n}</span>${T.i < n - 1 ? btn('tourGo', '下一步', 'xs go', 1) : btn('tourClose', '完成', 'xs go')}</div>`;
+}
+
+/* ---------- 動作 ---------- */
+const A = {
+  go(a) { if (chap(a) !== chap(S.page)) endEdit(); S.page = a; render(); },
+  view(a) { if (a === 'shot') S.page = 'shot:0'; else { S.bv = a; S.page = 'board'; Store.set('bv', a).catch(() => {}); } render(); },
+  fold(k) { const b = [...document.querySelectorAll('[data-act=fold]')].find(x => x.dataset.arg === k); S.fold[k] = b?.getAttribute('aria-expanded') !== 'true'; render(true); },
+  lf(a) { S.lf = a; render(true); },
+  editProj(k) { dlg(`<h2>修改大專案名稱</h2><p class="sm mute">這個專案底下的工單會一起改。從清單選已有的專案，就會合併在一起；要改成新名字，選最下面的「＋ 新增專案名稱」。</p>${projSel('ep', k)}<div class="e">${btn('editProjGo', '儲存', 'go', k)}</div>`); },
+  async editProjGo(k) { const n = readProj('ep'); if (!n) return toast('請輸入名稱'); for (const r of S.list.filter(r => proj(r).name === k)) await setMeta(r.id, { project: n, lang: proj(r).lang }); A.close(); render(true); toast('已更新專案名稱'); },
+  editOrder(id) { const r = S.list.find(x => x.id === id), p = proj(r); dlg(`<h2>編輯工單資料</h2><label>大專案名稱${projSel('ep', p.name)}</label><div class="fl" role="group" aria-label="語系"><span>語系</span>${dd('el', p.lang, Safe.LANGS, { fixed: 1 })}</div><label>工單名稱<input class="in" id="et" value="${esc(r.title)}"></label><div class="e">${btn('editOrderGo', '儲存', 'go', id)}</div>`); },
+  async editOrderGo(id) { const project = readProj('ep'), batchTitle = $('#et').value.trim(); if (!project || !batchTitle) return toast('名稱不能空白'); await setMeta(id, { project, batchTitle, lang: $('#el').value }); A.close(); render(true); toast('已儲存'); },
+  lock() { const v = V(), k = chap(S.page); endEdit(); v.locks = { ...v.locks, [k]: !v.locks?.[k] }; dirty(); render(true); toast(v.locks[k] ? '這一頁已鎖定' : '已解除鎖定'); },
+  step(a) { const all = pages(V()), pg = S.show ? all : all.filter(p => isShot(p[0])), at = pg.findIndex(p => p[0] === S.page), q = pg[at + +a]; if (at >= 0 && q) { S.page = q[0]; render(); } },
+  ratio(a) { V().ratio = a; dirty(); render(true); },
+  video(a) { endEdit(); S.vi = +a; S.page = 'overview'; render(); },
+  nar() { S.nar = !S.nar; render(true); },
+  show() { S.show = !S.show; if (S.show) { endEdit(); document.documentElement.requestFullscreen?.().catch(() => {}); } else if (document.fullscreenElement) document.exitFullscreen(); render(true); },
+  edit() {
+    const v = V();
+    if (S.edit) endEdit();
+    else if (S.page === 'assets' && lk(v, 'board')) return toast('素材是跟著分鏡走的，請先解除「分鏡」頁的鎖定');
+    else { S.edit = true; if (S.page === 'board') S.bv = 'table'; if (S.page === 'sound' && lk(v, 'board')) toast('「分鏡」頁已鎖定，逐鏡的旁白字幕不能改'); }
+    render(true);
+  },
+  addAlert() { V().complianceAlerts.push({ level: 'critical', category: '提醒', text: '' }); dirty(); render(true); },
+  rmAlert(i) { V().complianceAlerts.splice(+i, 1); dirty(); render(true); },
+  addLoc() { V().localizeTable.push({ source: '', target: '', note: '' }); dirty(); render(true); },
+  rmLoc(i) { V().localizeTable.splice(+i, 1); dirty(); render(true); },
+  newAsset() { const v = V(); v.assetsSummary.unshift({ assetId: 'N' + newId(), role: 'primary', tag: '素材檔案', label: '新素材 ' + (v.assetsSummary.length + 1), path: '', timeRange: '', note: '', timeRanges: [], usedInShots: [] }); dirty(); render(); },
+  use(a) { const [id, i] = a.split('|'), v = V(), r = v.assetsSummary.find(x => x.assetId === id); v.storyboard[i].assets.push({ assetId: id, role: r.role, tag: r.tag, label: r.label, path: r.path, timeRange: '', note: '' }); dirty(); render(true); },
+  unuse(a) { const [id, i] = a.split('|'), v = V(), s = v.storyboard[i]; s.assets = s.assets.filter(x => x.assetId !== id); if (!v.storyboard.some(x => x.assets.some(y => y.assetId === id))) v.assetsSummary.find(x => x.assetId === id).usedInShots = []; dirty(); render(true); },
+  async delAsset(id) { const v = V(), r = v.assetsSummary.find(x => x.assetId === id); if (!await ask('移除這項素材？', `「${r.label || r.tag}」會從這支影片的所有分鏡移除，不會動到實際檔案。`, '移除')) return; for (const s of v.storyboard) s.assets = s.assets.filter(x => x.assetId !== id); v.assetsSummary = v.assetsSummary.filter(x => x !== r); dirty(); render(true); },
+  async home() { await leave(); S.view = 'home'; render(); },
+  async open(id) { await leave(); const doc = await Store.doc(id); doc ? show({ row: S.list.find(r => r.id === id), doc }) : toast('找不到這份工單'); },
+  import() { document.querySelector('dialog')?.close(); pick('.xlsx,.html,.htm,.pptx,.docx,.pdf,.txt,.md,.json', true, importFiles); },
+  async sample() { show(await addDoc(SAMPLE, true)); },
+  paste() { dlg(`<h2>貼上文字工單</h2><input class="in" id="pt" placeholder="標題（可不填）"><textarea class="in" id="px" rows="10" style="field-sizing:fixed" placeholder="貼上 LINE、Slack、Notion、Google 文件的內容"></textarea><div class="e">${btn('pasteGo', '轉換', 'go')}</div>`); },
+  async pasteGo() {
+    const text = $('#px').value.trim(); if (!text) return toast('請先貼上內容');
+    const r = await Parser.parseInput({ text, fileName: ($('#pt').value.trim().replace(/[./\\]/g, ' ') || '貼上的工單') + '.txt', brands: S.brands });
+    const o = await addDoc(r.doc, true); A.close(); show(o);
+  },
+  async pin(a) { const r = S.list.find(x => x.id === a); r.pin = !r.pin; await Store.save(r); render(true); },
+  async del(a) {
+    const r = S.list.find(x => x.id === a);
+    if (!await ask('刪除這份工單？', `「${nice(r.title)}」會從這台裝置永久刪除，無法復原。`, '刪除')) return;
+    if (S.row?.id === a) { clearTimeout(timer); timer = 0; S.row = S.doc = null; }
+    await Store.del(a); S.list = S.list.filter(x => x.id !== a); render();
+  },
+  copy,
+  copyAll(k) { const t = V().storyboard.filter(s => s[k].trim()).map(s => `${pad(s.index)} ${s.timecode}\n${s[k]}`).join('\n\n'); t ? copy(t) : toast('這支影片沒有這類文字'); },
+  ask() { const v = V(), d = v.delivery; copy(`【${v.code} ${v.title}】想確認交付格式：\n` + todo(v).map((k, i) => `${i + 1}. ${DL[k]}：${d[k].source === 'missing' ? '工單沒寫，請問要用哪個？' : '工單沒寫，是否沿用「' + Safe.text(d[k].value, S.words) + '」？'}`).join('\n')); },
+  confirm(k) { V().delivery[k].source = 'confirmed'; dirty(); render(true); },
+  addShot() { V().storyboard.push({ index: 0, segment: '新段落', timecode: '', sourceKind: 'tbd', visual: '', voiceoverText: '', subtitleText: '', audioCue: '', specialNote: '', aiPrompt: { firstFrame: '', img2vid: '' }, assets: [] }); rebuild(V()); dirty(); render(); $('.stage .page').scrollTop = 1e6; },
+  async delShot(a) { if (lk(V(), 'sound', 'assets')) return toast('旁白字幕或素材頁已鎖定，請先解除再刪除分鏡'); if (!await ask('刪除這一鏡？', `第 ${+a + 1} 鏡的內容會刪除，無法復原。`, '刪除')) return; V().storyboard.splice(+a, 1); rebuild(V()); S.page = 'board'; dirty(); render(); },
+  moveShot(a) { const [i, d] = a.split(',').map(Number), sb = V().storyboard, j = i + d; if (!sb[j]) return; [sb[i], sb[j]] = [sb[j], sb[i]]; rebuild(V()); if (isShot(S.page)) S.page = 'shot:' + j; dirty(); render(); },
+  addAsset(a) { V().storyboard[a].assets.push({ assetId: '', role: 'primary', tag: '素材檔案', label: '', path: '', timeRange: '', note: '' }); dirty(); render(true); },
+  rmAsset(a) { const [i, j] = a.split(','); V().storyboard[i].assets.splice(+j, 1); dirty(); render(true); },
+  pickImg(a) { pick('image/png,image/jpeg,image/webp', false, f => setImage(+a, f[0])); },
+  rmImg(a) { delete V().storyboard[a].image; dirty(); render(true); },
+  export: exportDlg, brands: brandsDlg, safety: safetyDlg,
+  ddOpen(_, t) { const d = t.closest('.dd'), l = d.querySelector('.ddl'); l.hidden = !l.hidden; t.setAttribute('aria-expanded', !l.hidden); },
+  ddPick(a, t) { const d = t.closest('.dd'), v = d.querySelector('input'), nw = t.classList.contains('nw'), n = d.nextElementSibling?.matches('.np') && d.nextElementSibling; v.value = nw ? '__new' : a; if (v.dataset.tp) tpSync(v.dataset.tp); d.querySelector('.ddb span').textContent = t.textContent; d.querySelectorAll('li').forEach(x => x.setAttribute('aria-selected', x === t && !nw)); if (n) n.hidden = !nw; if (nw) n.focus(); else { if (v.dataset.path) v.dispatchEvent(new Event('input', { bubbles: true })); if (v.dataset.rr) { render(true); return; } } A.ddOpen('', d.querySelector('.ddb')); if (!nw) d.querySelector('.ddb').focus(); },
+  async cal() { await leave(); S.view = 'cal'; render(); },
+  calGo(a) { if (a === 'today') { const n = new Date(); S.cm = { y: n.getFullYear(), m: n.getMonth() + 1 }; S.cd = todayS(); } else { const d = new Date(S.cm.y, S.cm.m - 1 + +a, 1); S.cm = { y: d.getFullYear(), m: d.getMonth() + 1 }; } render(true); },
+  calPick(a) { S.cd = a; render(true); },
+  remNew(a) { remDlg(a); },
+  dpOpen(_, t) { const w = t.closest('.dp'), p = w.querySelector('.dpp'); p.hidden = !p.hidden; t.setAttribute('aria-expanded', !p.hidden); if (!p.hidden) dpDraw(w); },
+  dpGo(a, t) { const w = t.closest('.dp'), d = new Date(+w.dataset.y, +w.dataset.m - 1 + +a, 1); w.dataset.y = d.getFullYear(); w.dataset.m = d.getMonth() + 1; dpDraw(w); },
+  dpPick(a, t) { dpSet(t, a); },
+  dpToday(_, t) { dpSet(t, todayS()); },
+  dpClear(_, t) { dpSet(t, ''); },
+  bannerClose() { $('#remind').hidden = true; },
+  dateEdit(a) { const [k, id, od] = a.split('|'); if (k === 'd') { const r = S.list.find(x => x.id === id); dlg('<h2>修改交期</h2><p class="sm mute">' + esc(shortName(r)) + '。會同步更新這份工單交付頁的交付日期。</p><div class="fl" role="group" aria-label="交期"><span>交期</span>' + dpHtml('ed', od || parseDue(r.due)) + '</div><div class="e">' + btn('dateSave', '儲存', 'go', a) + '</div>'); } else { const r = S.rem.find(x => x.id === id); dlg('<h2>編輯提醒</h2><label class="fl"><span>提醒內容</span><input class="in" id="et2" value="' + esc(r.title) + '"></label><div class="fg" style="grid-template-columns:1fr 1fr"><div class="fl" role="group" aria-label="日期"><span>日期</span>' + dpHtml('ed', r.date) + '</div><div class="fl" role="group" aria-label="時間"><span>時間（選填）</span>' + tpHtml('etm', r.time || '') + '</div></div><div class="e">' + btn('dateSave', '儲存', 'go', a) + '</div>'); } },
+  async dateSave(a) {
+    const [k, id, od] = a.split('|'), date = $('#ed').value; if (!date) return toast('請選擇日期');
+    if (k === 'd') { await flush(); const old = S.list.find(r => r.id === id), mine = S.row?.id === id, doc = mine ? S.doc : await Store.doc(id); if (!doc) return; const from = od || vDue(doc, doc.videos[0]); for (const v of doc.videos) if (vDue(doc, v) === from) v.delivery.dueDate = { value: date, source: 'confirmed', note: '' }; if (parseDue(doc.meta.dueDate) === from) doc.meta.dueDate = date; for (const key of [id, id + '|' + from, id + '|' + date]) { delete S.cfg.dueDone?.[key]; delete S.cfg.dueHide?.[key]; } await saveRem(); const row = { ...rowOf(id, doc, old), at: old.at }; S.list = S.list.map(r => r.id === id ? row : r); if (mine) S.row = row; await Store.save(row, doc); }
+    else { const r = S.rem.find(x => x.id === id), t = $('#et2').value.trim(); if (!r) return; if (!t) return toast('請填提醒內容'); r.title = t; r.date = date; r.time = $('#etm').value; tick.f?.delete(id); await saveRem(); }
+    A.close(); S.cd = date; const [y, m] = date.split('-').map(Number); S.cm = { y, m }; render(true); tick(); toast('已更新日期');
+  },
+  async remSave() { const title = $('#rt').value.trim(), date = $('#rd').value; if (!title || !date) return toast('請填提醒內容和日期'); S.rem.push({ id: newId(), title, date, time: $('#rtm').value, oid: $('#ro').value, proj: $('#rp').value }); await saveRem(); A.close(); S.cd = date; const [y, m] = date.split('-').map(Number); S.cm = { y, m }; render(true); tick(); toast('已新增提醒'); },
+  async remDone(a) { if (a.startsWith('due:')) { const id = a.slice(4); (S.cfg.dueDone ||= {})[id] = !S.cfg.dueDone[id]; await saveRem(); render(true); tick(); return; } const r = S.rem.find(x => x.id === a); if (r) { r.done = !r.done; await saveRem(); render(true); tick(); } },
+  async remDel(a) { if (a.startsWith('due:')) { const id = a.slice(4); if (!await ask('從日曆移除這個交期？', '只會從日曆與提醒移除，不會刪除工單，也不會改工單內的交付日期。', '移除')) return; (S.cfg.dueHide ||= {})[id] = true; await saveRem(); render(true); tick(); return; } S.rem = S.rem.filter(x => x.id !== a); await saveRem(); render(true); tick(); },
+  calCfg() { dlg('<h2>提醒設定</h2><div class="fl" role="group" aria-label="交期提前提醒"><span>工單交期提前多久開始提醒</span>' + dd('lead', String(S.cfg.lead), [['0', '當天'], ['1', '前 1 天'], ['2', '前 2 天'], ['3', '前 3 天'], ['7', '前 7 天']], { fixed: 1 }) + '</div><div class="fl" role="group" aria-label="提示音"><span>提示音（提醒到點時發出三聲短音）</span>' + dd('snd', S.cfg.sound ? '1' : '0', [['1', '開'], ['0', '關']], { fixed: 1 }) + '</div><div class="sm"><b>桌面通知</b><p class="mute">開啟後，這個頁面開著時，有時間的提醒到點會跳出系統通知。通知只在這台電腦本機產生，不會經過網路。目前狀態：' + (!('Notification' in window) ? '此瀏覽器不支援' : Notification.permission === 'granted' && S.cfg.notify ? '已開啟' : Notification.permission === 'denied' ? '已被瀏覽器封鎖，請到網址列的網站設定開啟' : '未開啟') + '</p>' + btn('notifyOn', S.cfg.notify ? '重新確認通知權限' : '開啟桌面通知', 'xs') + ' ' + btn('testNotify', '測試提示音與通知', 'xs') + '<p class="mute">收不到時請檢查：① 網址列的網站設定是否允許通知；② Windows「專注輔助／勿擾模式」是否關閉；③ 這個分頁沒有被關掉（可縮小但不能關）。用本機檔案（file://）開啟時，部分瀏覽器不允許通知，放到網站（https）上才穩定。</p></div>' + (Object.keys(S.cfg.dueHide || {}).length ? '<div class="sm"><b>已移除的交期</b><p class="mute">有 ' + Object.keys(S.cfg.dueHide).length + ' 個交期被從日曆移除。</p>' + btn('dueRestore', '全部還原', 'xs') + '</div>' : '') + '<p class="sm mute">提醒只會在你開著這個網頁時出現；關掉分頁就不會響。想要手機或行事曆 App 也提醒，請用「匯出 .ics」。</p><div class="e">' + btn('cfgSave', '儲存', 'go') + '</div>'); },
+  async dueRestore() { S.cfg.dueHide = {}; await saveRem(); A.close(); render(true); tick(); toast('已還原交期'); },
+  testNotify() {
+    beep();
+    if (!('Notification' in window)) return toast('已播放提示音；此瀏覽器不支援系統通知');
+    if (Notification.permission !== 'granted') return toast('已播放提示音；尚未允許通知，請先按「開啟桌面通知」');
+    try { new Notification('測試通知', { body: '看到這則代表通知正常' }); toast('已送出測試通知；沒看到請檢查 Windows 專注輔助與瀏覽器通知設定'); } catch (e) { toast('通知失敗：' + e.message); }
+  },
+  async cfgSave() { S.cfg.lead = +$('#lead').value; S.cfg.sound = $('#snd').value !== '0'; await saveRem(); A.close(); render(true); tick(); toast('已儲存'); },
+  async notifyOn() { if (!('Notification' in window)) return toast('此瀏覽器不支援通知'); const p = await Notification.requestPermission(); S.cfg.notify = p === 'granted'; await saveRem(); toast(S.cfg.notify ? '已開啟桌面通知' : '沒有取得通知權限'); A.close(); A.calCfg(); },
+  calIcs() {
+    const e2 = x => String(x).replace(/\\/g, '\\\\').replace(/[,;]/g, '\\$&').replace(/\n/g, '\\n'), now = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+    const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Konjac Workorder//TW', 'CALSCALE:GREGORIAN'];
+    for (const e of events()) {
+      const d = e.date.replace(/-/g, '');
+      out.push('BEGIN:VEVENT', 'UID:' + e.id + '@konjac', 'DTSTAMP:' + now, e.time ? 'DTSTART:' + d + 'T' + e.time.replace(':', '') + '00' : 'DTSTART;VALUE=DATE:' + d, ...(e.time ? [] : ['DTEND;VALUE=DATE:' + addDays(e.date, 1).replace(/-/g, '')]), 'SUMMARY:' + e2((e.k === 'due' ? '交期｜' : '') + e.title), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e2(e.title), 'TRIGGER:' + (e.k === 'due' ? '-P1D' : '-PT0M'), 'END:VALARM', 'END:VEVENT');
+    }
+    out.push('END:VCALENDAR'); download('工單日曆.ics', out.join('\r\n'), 'text/calendar'); toast('已下載 .ics，可匯入 Google 日曆、Apple 日曆或 Outlook');
+  },
+  tourOpen() { T.open = true; T.i = 0; tourDraw(); },
+  tourGo(a) { T.i = Math.max(0, T.i + +a); tourDraw(); },
+  tourClose() { T.open = false; Store.set('tour', 'done').catch(() => {}); tourDraw(); },
+  close() { document.querySelector('dialog')?.close(); },
+  xHtml() {
+    const { doc, tag } = outDoc(), json = JSON.stringify(doc).replace(/</g, '\\u003c');
+    const html = '<!DOCTYPE html>\n' + SHELL.replace(/(<script type="application\/json" id="embedded">)(<\/script>)/, (_, a, b) => a + json + b);
+    download(nice(doc.meta.batchTitle) + tag + '.html', html, 'text/html'); A.close();
+  },
+  xJson() { const { doc, tag } = outDoc(); download(nice(doc.meta.batchTitle) + tag + '.json', JSON.stringify(doc, null, 1), 'application/json'); A.close(); },
+  print() { fillPrint(outDoc().doc); A.close(); Promise.all([...document.querySelectorAll('#print img')].map(x => x.decode().catch(() => {}))).then(() => print()); },
+  brImport() { pick('.json', false, async f => { try { const j = JSON.parse(await f[0].text()); if (!Array.isArray(j.brands)) throw new Error('檔案裡沒有品牌資料'); const n = await mergeBrands(j.brands); brandsDlg(); toast(`已匯入 ${n} 個品牌`); } catch (e) { toast('匯入失敗：' + e.message); } }); },
+  async brAdd() { await mergeBrands([{ id: 'brand-' + newId(), name: '新品牌' }]); brandsDlg(); },
+  brTemplate() { const x = Object.fromEntries(Object.entries(BPH).filter(([k]) => k.startsWith('defaults.')).map(([k, v]) => [k.slice(9), v.replace(/^例如：/, '')])); download('品牌預設_範本.json', JSON.stringify({ version: '1.0', brands: [{ id: 'brand-example', name: '範例遊戲', displayName: '《範例遊戲》繁體中文版', market: '台灣', keywords: ['範例遊戲', 'Example Game'], defaults: { ...x, copyrightMissingHint: '工單沒寫版權時，請向發單方確認' }, defaultCompliance: ['不得出現競品名稱'] }] }, null, 2), 'application/json'); toast('已下載範本，請改成自己的內容後匯入'); },
+  brExport() { download('品牌預設_內部.json', JSON.stringify({ version: '1.0', brands: S.brands }, null, 2), 'application/json'); },
+  async brDel(i) { if (!await ask('刪除品牌預設？', `「${S.brands[i].name}」的預設會刪除，已轉換的工單不受影響。`, '刪除')) return; S.brands.splice(+i, 1); await Store.set('brands', S.brands); brandsDlg(); },
+  brApply(id) { const old = S.doc.videos.map(v => lk(v, 'delivery') && structuredClone(v.delivery)); S.doc = Safe.doc(Parser.applyBrand(S.doc, id, S.brands)); old.forEach((d, i) => { if (d) S.doc.videos[i].delivery = d; }); dirty(); A.close(); render(true); toast('已套用，請到交付頁確認'); },
+  async backup() { if (S.doc) await leave(); const orders = []; for (const r of S.list) orders.push(await Store.doc(r.id)); const d = new Date(); download(`工單備份_內部_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`, JSON.stringify({ type: 'konjac-backup', version: 1, orders, brands: S.brands, words: S.words, reminders: S.rem }), 'application/json'); render(true); },
+  async wipe() { if (!await ask('清除全部資料？', '這台裝置上的所有工單、圖片、品牌預設都會刪除，無法復原。', '全部清除')) return; clearTimeout(timer); timer = 0; await Store.wipe(); Object.assign(S, { view: 'home', row: null, doc: null, list: [], brands: [], words: [], rem: [], edit: false }); render(); toast('已清除'); }
+};
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]'); if (!t || t.disabled) return;
+  Promise.resolve().then(() => A[t.dataset.act](t.dataset.arg ?? '', t)).catch(x => toast('操作失敗：' + x.message));
+});
+document.addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (d.path) {
+    const ks = d.path.split('.'), last = ks.pop(); let o = S.doc; for (const k of ks) o = o[k];
+    if (last === 'giftCodes') o[last] = t.value.split(/[、,，\s]+/).filter(Boolean); else if (Array.isArray(o[last])) o[last] = t.value.split('\n').map(x => x.trim()).filter(Boolean); else o[last] = t.value;
+    if (ks.includes('delivery') && last === 'value') o.source = t.value.trim() ? 'confirmed' : 'missing';
+    dirty();
+  } else if (d.as) {
+    const [id, k] = d.as.split('|'), v = V(), all = [...v.assetsSummary, ...v.storyboard.flatMap(s => s.assets)].filter(x => x.assetId === id);
+    for (const x of all) { x[k] = t.value; if (k === 'path' && t.value.trim() && x.role === 'missing') { x.role = 'primary'; x.tag = '素材檔案'; } }
+    dirty();
+  } else if (d.brand) {
+    const [i, ...k] = d.brand.split('.'), b = S.brands[i];
+    if (k[0] === 'defaults') b.defaults[k[1]] = t.value; else b[k[0]] = k[0] === 'keywords' ? t.value.split(/[,，\n]+/).map(x => x.trim()).filter(Boolean) : k[0] === 'defaultCompliance' ? t.value.split('\n').filter(x => x.trim()) : t.value;
+    Store.set('brands', S.brands);
+  } else if (t.id === 'words') { S.words = t.value.split('\n').map(x => x.trim()).filter(Boolean); Store.set('words', S.words); }
+  else if (t.id === 'q') { S.q = t.value; $('#rows').innerHTML = rowsHtml(); }
+});
+document.addEventListener('change', e => {
+  if (e.target.dataset.opt) { const k = e.target.dataset.opt, v = e.target.value.trim(); if (v) { const l = S.opts[k] ||= []; if (!l.includes(v)) l.push(v); Store.set('opts', S.opts).catch(() => {}); } return; }
+  if (e.target.id === 'jump' && e.target.value) return void A.open(e.target.value); if (e.target.matches('select[data-path]')) render(true); });
+document.addEventListener('keydown', e => {
+  if (document.querySelector('dialog') || S.view !== 'order' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,textarea,select')) return;
+  const turn = S.show || isShot(S.page);
+  if (turn && (e.key === 'ArrowRight' || e.key === 'PageDown')) { e.preventDefault(); A.step(1); }
+  else if (turn && (e.key === 'ArrowLeft' || e.key === 'PageUp')) { e.preventDefault(); A.step(-1); }
+  else if (/^[1-6]$/.test(e.key)) { const c = chapters(V())[e.key - 1]; if (c) A.go(c[0]); }
+  else if (e.key === 'f' || e.key === 'F') A.show();
+  else if (e.key === 'Escape' && S.show) A.show();
+  else if (e.key === 'Enter' && e.target.matches('.card')) e.target.click();
+});
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.show) { S.show = false; render(true); } });
+let tp;
+document.addEventListener('touchstart', e => { tp = e.touches.length === 1 && e.target.closest('.page') && !e.target.closest('.wrap,input,textarea,select') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (!tp || S.view !== 'order' || S.edit) return; const x = e.changedTouches[0].clientX - tp[0], y = e.changedTouches[0].clientY - tp[1]; if (Math.abs(x) > 70 && Math.abs(x) > 2 * Math.abs(y)) A.step(x < 0 ? 1 : -1); });
+const mark = el => { document.querySelectorAll('.drag').forEach(x => x.classList.remove('drag')); el?.classList.add('drag'); };
+document.addEventListener('dragover', e => { e.preventDefault(); if (!S.ro) mark(e.target.closest?.('[data-img],[data-drop]')); });
+document.addEventListener('drop', e => {
+  e.preventDefault(); mark(); if (S.ro) return;
+  const f = [...e.dataTransfer.files]; if (!f.length) return;
+  const t = e.target.closest?.('[data-img]');
+  if (f[0].type.startsWith('image/')) t ? setImage(+t.dataset.img, f[0]) : toast('請把圖片拖到某一鏡上'); else importFiles(f);
+});
+document.addEventListener('paste', e => {
+  if (S.ro || S.view !== 'order' || !S.page.startsWith('shot:') || document.querySelector('dialog')) return;
+  const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); setImage(+S.page.slice(5), f); }
+});
+document.addEventListener('click', e => { if (!e.composedPath().some(n => n.classList?.contains('dd'))) document.querySelectorAll('.ddl:not([hidden]),.dpp:not([hidden])').forEach(l => { l.hidden = true; l.parentNode.querySelector('.ddb').setAttribute('aria-expanded', false); }); });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.ddl li,.cd')) { e.preventDefault(); e.target.click(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && T.open && !S.show && !document.querySelector('dialog')) A.tourClose(); });
+addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+
+(async () => {
+  const em = $('#embedded').textContent.trim();
+  document.body.insertAdjacentHTML('beforeend', '<button type="button" id="help" data-act="tourOpen" aria-label="開啟新手導覽" title="新手導覽" hidden>？</button><aside id="tour" role="region" aria-label="新手導覽" hidden></aside><div id="remind" role="alert" hidden></div>');
+  if (em) { S.ro = true; S.doc = Safe.doc(JSON.parse(em)); S.view = 'order'; document.title = nice(S.doc.meta.batchTitle); render(); return; }
+  try { S.list = await Store.list(); S.brands = Safe.brands(await Store.get('brands')); S.words = (await Store.get('words')) || []; S.opts = (await Store.get('opts')) || {}; S.rem = (await Store.get('rem')) || []; S.cfg = { ...S.cfg, ...((await Store.get('remcfg')) || {}) }; if (await Store.get('bv') === 'table') S.bv = 'table'; } catch (e) { toast('讀取已存資料失敗：' + e.message); }
+  render(); if (!S.ro) { tick(true); setInterval(() => tick(), 60000); backfillDues(); }
+  try { if (await Store.get('tour') !== 'done') { T.open = true; tourDraw(); } else tourDraw(); } catch { tourDraw(); }
+  if (Store.temp) toast('瀏覽器不允許儲存，關閉後資料不會保留');
+})();
+})();

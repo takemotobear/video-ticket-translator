@@ -1,0 +1,11 @@
+# 只允許公開清單內的檔案進 Git，其他一律忽略（避免誤傳工單、備份、圖片）
+*
+!.gitignore
+!.nojekyll
+!README.md
+!index.html
+!build.mjs
+!src/
+!src/*.js
+!src/*.css
+!src/*.svg
