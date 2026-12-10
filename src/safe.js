@@ -13,7 +13,7 @@ const ROLES = ['primary', 'reference', 'self_made', 'ai_gen', 'missing'];
 function doc(d) {
   if (!d || !Array.isArray(d.videos) || !d.videos.length) throw new Error('不是統一工單格式（找不到 videos）');
   const m = d.meta || {};
-  return {
+  return syncDue({
     schemaVersion: '1.0',
     meta: {
       batchTitle: str(m.batchTitle, 300) || '未命名工單', sourceFile: str(m.sourceFile, 300), sourceType: str(m.sourceType, 20),
@@ -22,7 +22,15 @@ function doc(d) {
       project: str(m.project, 120).trim(), lang: pick(m.lang, LANGS, ''), sharedNotes: strs(m.sharedNotes), warnings: strs(m.warnings)
     },
     videos: d.videos.slice(0, 200).map(video)
-  };
+  });
+}
+// 交期只存在各支影片；舊資料或解析結果只寫在整份工單時，補進沒填的影片
+function syncDue(d) {
+  const due = d.meta?.dueDate;
+  if (!due) return d;
+  for (const v of d.videos) if (!v.delivery.dueDate?.value) v.delivery.dueDate = { value: due, source: 'workorder', note: '' };
+  d.meta.dueDate = '';
+  return d;
 }
 function video(v, i) {
   v = v || {};
@@ -106,5 +114,5 @@ function mask(v, words, count) {
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mask(x, words, count)]));
   return v;
 }
-return { doc, brands, text, mask, strs, FIELDS, LANGS };
+return { doc, syncDue, brands, text, mask, strs, FIELDS, LANGS };
 })();

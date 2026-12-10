@@ -212,3 +212,44 @@ select.in{appearance:none;padding-right:36px;background:#fff url("data:image/svg
 /* 觸控：輸入欄 16px 避免 iOS 聚焦時自動放大；點擊目標放大到約 40px */
 @media(pointer:coarse){input:not([type=checkbox]):not([type=radio]),select,textarea,.ddb,.in{font-size:16px!important}.in,.ddb{min-height:40px}.cp{min-width:40px;min-height:40px}.btn.xs,.seg button{min-height:40px}.dpc{height:40px}.dph .round{width:40px;height:40px}td .no,.bt .no{min-height:36px;min-width:40px}summary{min-height:40px;display:list-item}button[data-act=use],button[data-act=unuse]{min-width:40px;min-height:40px}.vids button{min-height:40px}}
 .h3 .cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 7px;margin-left:8px;border-radius:var(--r-pill);background:var(--pri2);color:var(--pri-d);font-size:12px;font-weight:700;vertical-align:2px}.h3 .dt{margin-left:8px;font-size:13px;font-weight:500;color:var(--mute)}
+
+/* 窄版：章節條完整顯示、說明按鈕不浮在內容上、拿掉會壓到內容的透明模糊裝飾 */
+.helpb{display:none}
+@media screen and (max-width:820px){
+ body{background:#f3f1f7}.page,.rail,.tabs{background:#fff;backdrop-filter:none}
+ .tabs{flex-wrap:wrap;overflow:visible;justify-content:center;border-radius:18px}.tabs button{flex:1 1 auto;justify-content:center;padding:7px 8px;gap:5px}.tabs button+button::before{display:none}
+ #help{display:none!important}.rail .helpb{display:grid;place-items:center;text-align:center;width:44px;padding:0;border-radius:var(--r-pill);background:var(--pri2);color:var(--pri-d);font-weight:700;font-size:18px}
+}
+
+/* 導覽目前位置、站名、頁尾、匯入結果 */
+.rail .lib.on,.rail .lib.on:hover{background:var(--pri2);color:var(--pri-d);box-shadow:inset 0 0 0 1.5px var(--pri)}
+.site{display:flex;gap:12px;align-items:center}.site img{width:44px;height:44px;flex:none}.site h1{font-size:22px}
+.foot{margin-top:auto;border-top:1px solid var(--rule);padding-top:12px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:13px;color:var(--mute)}.foot button,.foot a{border:0;background:none;padding:4px 0;color:var(--pri-d);font-weight:600;text-decoration:underline}
+.res{border:1px solid var(--line);border-radius:var(--r-card);padding:12px 16px;display:grid;gap:4px}.res.bad{background:var(--bad2);border-color:#f9b4c6}.res ul{margin:0;padding-left:20px}
+/* 無圖佔位 */
+.noimg{position:absolute;top:8px;left:8px;z-index:1;font-size:12px;font-weight:700;color:var(--mute);background:rgba(255,255,255,.85);border:1px dashed #b9bad6;border-radius:var(--r-pill);padding:0 10px;pointer-events:none}.thumb:has(.noimg) p{padding-top:36px}.frame:has(.noimg) .big{padding-top:44px}
+/* 提示條放上方，不蓋卡片與日期 */
+#toast{top:10px;bottom:auto;transform:translate(-50%,-8px);font-size:14px}#toast.on{transform:translate(-50%,0);pointer-events:auto;cursor:pointer}
+/* 簡報模式：蓋滿整個視窗，長內容整頁往下捲 */
+#app.show{position:fixed;inset:0;z-index:50;display:block;height:100dvh;overflow:auto;background:#f2eee9}
+#app.show .main{min-height:100%}#app.show .stage{flex:1 0 auto}#app.show .page,#app.show .page.fill{flex:1 0 auto;overflow:visible}#app.show .page.fill>.wrap{flex:none}#app.show .wrap.st th{top:0}#app.show .pager{position:sticky;bottom:0;z-index:5;background:rgba(255,255,255,.95)}
+/* 窄版導覽：三個入口等寬一排 */
+@media screen and (max-width:820px){
+ .rail{grid-template-columns:repeat(3,minmax(0,1fr)) 44px}.rail .imp,.rail .lib,.rail .cal{justify-content:center;padding:9px 6px;gap:6px;font-size:14px;white-space:nowrap}.rail .lib>span:first-child,.rail .cal>span:first-child{gap:6px}.rail .lib:hover{transform:none}
+ .rail:not(:has(.imp)){grid-template-columns:1fr 44px}.rail:not(:has(.imp)) .helpb{grid-column:2}
+}
+@media screen and (max-width:480px){.rail .imp svg,.rail .lib svg{display:none}.rail .imp,.rail .lib{font-size:13px;gap:4px}}
+
+.libf{display:grid;grid-template-columns:minmax(180px,1.4fr) repeat(4,minmax(130px,1fr));gap:10px;align-items:start}#usage{margin-top:-8px}
+@media screen and (max-width:1200px){.libf{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media screen and (max-width:820px){.libf{grid-template-columns:repeat(2,minmax(0,1fr))}.libf>:first-child{grid-column:1/-1}.drop.mini span{flex-basis:100%}}
+
+.ver{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--line);border-radius:var(--r-card);padding:10px 16px}
+.tools{flex-wrap:wrap}
+.rail .about{font-size:13px;font-weight:600;color:var(--pri-d);padding:4px 6px}.more3{border:0;background:none;color:var(--pri-d);font-size:13px;font-weight:600;text-decoration:underline;justify-self:start;padding:0}
+dialog h3{font-size:16px}.keys th{white-space:nowrap;width:1%}.keys th,.keys td{padding:6px 10px;font-size:13px}
+.skip{position:fixed;left:12px;top:-60px;z-index:100;background:var(--ink);color:#fff;padding:8px 16px;border-radius:var(--r-pill)}.skip:focus{top:12px}
+@media screen and (max-width:820px){.rail .about{display:none}}
+/* 側欄標題盡量一行 */
+@media screen and (min-width:821px){.vids{margin-left:10px;padding-left:6px}.rail .vids button{padding:7px 6px;gap:0 4px;grid-template-columns:22px minmax(0,1fr) auto}.vids .vt{-webkit-line-clamp:1}}
+@media screen and (min-width:1200px){#app{grid-template-columns:288px minmax(0,1fr)}}
