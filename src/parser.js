@@ -805,7 +805,7 @@ const tableKinds = t => (parseHtmlTable(t)[0]?.cells || []).map(c => colKind(c.t
 const isBoardTable = t => { const k = tableKinds(t); return k.includes('tc') && (k.includes('vis') || k.includes('desc')) && k.some(x => ['script', 'vo', 'sub', 'snd'].includes(x)); };
 const isSectionHtml = h => /<section\b/i.test(h) && (h.match(/<table\b[\s\S]*?<\/table>/gi) || []).some(isBoardTable);
 // 去掉只有操作用途的東西（按鈕、目錄、開啟本機檔案的連結）
-const cleanHtml = h => h.replace(/<(script|style|nav|button)\b[\s\S]*?<\/\1>/gi, '').replace(/<a\b[^>]*href=["']file:[^>]*>\s*開啟[^<]*<\/a>/gi, '');
+const cleanHtml = h => h.replace(/<(script|style|nav|button|title)\b[\s\S]*?<\/\1>/gi, '').replace(/<a\b[^>]*href=["']file:[^>]*>\s*開啟[^<]*<\/a>/gi, '');
 // 供「沒判讀到」比對用的原文：每個儲存格、欄名、行內區塊各自分開
 const sectionRaw = h => stripHtml(cleanHtml(h).replace(/<(thead|h2|dt|th)\b[\s\S]*?<\/\1>/gi, '\n').replace(/<\/(?:td|th|dt|dd|summary|figcaption|code|a|b|span|h4)>/gi, '$&\t').replace(/<(?:code|div|ul|pre)\b/gi, '\n$&'));
 const oneLine = h => stripHtml(h).replace(/\s*\n\s*/g, ' ').trim();
@@ -840,7 +840,7 @@ function mergeSame(list) {
 function parseSectionHtml(htmlText, fileName, brand) {
   const bDef = (brand && brand.defaults) || {};
   const html = cleanHtml(htmlText);
-  const title = oneLine((html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '') || path.basename(fileName, path.extname(fileName));
+  const title = oneLine((html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '') || oneLine((htmlText.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '') || path.basename(fileName, path.extname(fileName));
   const sections = (html.match(/<section\b[\s\S]*?<\/section>/gi) || []);
   const names = {}; // 素材代號 → 名稱
   for (const m of html.matchAll(/<details\b[^>]*id=["']([A-Z]\d{2})["'][^>]*>\s*<summary>([\s\S]*?)<\/summary>/gi))
@@ -893,13 +893,18 @@ function parseSectionHtml(htmlText, fileName, brand) {
     for (const [k, v] of Object.entries(info)) notes.push(`${k}：${v}`);
     if (name) notes.unshift('工單名稱：' + name);
 
-    let group = '';
+    let group = '', voScript = [];
     for (const part of body.split(/(<h3\b[\s\S]*?<\/h3>|<table\b[\s\S]*?<\/table>|<div\s+class=["']todo["'][\s\S]*?<\/div>)/i)) {
       if (/^<h3/i.test(part)) { group = oneLine(part); notes.push(group); continue; }
       if (/^<div\s+class=["']todo["']/i.test(part)) { specialRequirements.push(...textLines(part)); continue; }
-      if (!/^<table/i.test(part)) { const t = textLines(part); if (t.length) notes.push(t.join('\n')); continue; }
+      if (!/^<table/i.test(part)) {
+        const t = textLines(part); if (t.length) notes.push(t.join('\n'));
+        // 分鏡表外另放的配音稿（<pre>，一行「時間　台詞」），給沒有口播欄的表格用
+        if (/(配音|口播|旁白)稿/.test(part)) voScript = [...part.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi)].flatMap(m => stripHtml(m[1]).split('\n')).map(l => { const x = l.trim().match(TIME_LEAD); return x && { time: timeText(x[1]), text: l.trim().slice(x[0].length).replace(/^[\s：:]+/, '') }; }).filter(x => x && x.text);
+        continue;
+      }
       if (!isBoardTable(part)) { for (const row of parseHtmlTable(part)) notes.push(row.cells.map(c => oneLine(c.html)).filter(Boolean).join('｜')); continue; }
-      const rows = parseHtmlTable(part), kinds = rows[0].cells.map(c => colKind(c.text)), heads = rows[0].cells.map(c => c.text);
+      const rows = parseHtmlTable(part), kinds = rows[0].cells.map(c => colKind(c.text)), heads = rows[0].cells.map(c => c.text), from = storyboard.length;
       for (const row of rows.slice(1)) {
         const cells = k => row.cells.filter((c, i) => kinds[i] === k);
         const get = k => cells(k).map(c => textLines(c.html).join('\n')).filter(t => t && !/^[（(]無字?[）)]$|^—$/.test(t)).join('\n');
@@ -911,14 +916,18 @@ function parseSectionHtml(htmlText, fileName, brand) {
         const timed = tc.match(TIME_ANY) || tc.match(TIME_LEAD);
         const img = cells('mat').concat(cells('vis')).map(c => (c.html.match(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/i) || [])[1]).find(Boolean);
         const kindText = visual + get('note') + assets.map(a => a.label).join(' ');
+        const starts = cells('mat').flatMap(c => oneLine(c.html).match(/起始畫面\s*[A-Z]\d{2}(?:\s*\d{1,2}:\d{2})?/g) || []);
         storyboard.push({
           index: storyboard.length + 1, segment: group || `分鏡 ${storyboard.length + 1}`, timecode: timed ? timeText(timed[1]) : tc,
           sourceKind: /尾卡|LOGO/i.test(visual) ? 'endcard' : /(?<![A-Za-z])AI(?![A-Za-z])/.test(kindText) ? 'ai' : assets.some(a => a.path) ? 'gameplay' : 'tbd',
           visual, voiceoverText: [get('vo'), script.vo].filter(Boolean).join('\n'), subtitleText: [get('sub'), script.sub].filter(Boolean).join('\n'),
-          audioCue: get('snd'), specialNote: [get('note'), script.zh, ...other].filter(Boolean).join('\n'),
+          audioCue: get('snd'), specialNote: [get('note'), script.zh, ...starts, ...other].filter(Boolean).join('\n'),
           aiPrompt: { firstFrame: '', img2vid: '' }, assets, ...(img && dataBytes(img) ? { pic: dataBytes(img) } : {})
         });
       }
+      const added = storyboard.slice(from), flat = t => String(t).replace(/[\s秒s]/gi, '').replace(/[–—‒~～]/g, '-');
+      if (added.every(s => !s.voiceoverText)) for (const s of added) s.voiceoverText = voScript.find(x => flat(x.time) === flat(s.timecode))?.text || '';
+      voScript = [];
     }
 
     const dueRaw = due || shared.dueDate || '', date = dueRaw.match(/(20\d\d)\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
@@ -1823,7 +1832,7 @@ function makeShot(f, raw) {
   // 「分鏡圖」欄只記檔名；圖片本身要另外加進來
   for (const name of String(f.img || '').split(/[、；;,，\n]/).map(blankCell).filter(x => x && !/^(無圖|沒有)$/.test(x))) assets.push(picAsset(name));
   return {
-    raw, no: f.no || 0, segment: f.segment || '', timecode: f.timecode || '',
+    raw, src: raw, no: f.no || 0, segment: f.segment || '', timecode: f.timecode || '',
     sourceKind: /尾卡/.test(raw) ? 'endcard' : (/(?<![A-Za-z])AI(?![A-Za-z])/i.test(raw) ? 'ai' : 'gameplay'),
     visual: f.visual || '', voiceoverText: f.vo || '', subtitleText: f.sub || '', audioCue: f.snd || '',
     aiPrompt: { firstFrame: '', img2vid: '' }, assets, specialNote: f.note || ''
@@ -1905,9 +1914,10 @@ function parseTextLinesToStoryboard(text) {
     // 接在某一鏡下面的「旁白：…」「[字幕] …」「時間：…」
     if (!colMap && shots.length && !piped) {
       const s = shots[shots.length - 1], when = line.match(/^(?:時間碼?|秒數)\s*[：:]\s*(.+)$/);
-      if (when && !s.timecode && TIME_LEAD.test(when[1])) { s.timecode = timeText(when[1].match(TIME_LEAD)[1]); continue; }
+      if (when && !s.timecode && TIME_LEAD.test(when[1])) { s.timecode = timeText(when[1].match(TIME_LEAD)[1]); s.src += '\n' + line; continue; }
       const more = splitLabels(line);
       if (!more.plain && (more.vis || more.vo || more.sub || more.snd || more.note)) {
+        s.src += '\n' + line;
         for (const [from, to] of [['vis', 'visual'], ['vo', 'voiceoverText'], ['sub', 'subtitleText'], ['snd', 'audioCue'], ['note', 'specialNote']]) if (more[from]) s[to] = [s[to], more[from]].filter(Boolean).join('\n');
       }
     }
@@ -2467,10 +2477,13 @@ async function parseInput({ bytes, text, fileName, brands, forced = 'auto' }) {
   const isHtml = ext === '.html' || ext === '.htm';
   const rejected = doc.meta.rejected || [];
   delete doc.meta.rejected;
+  // 每一鏡是從哪幾行讀來的：只給匯入前預覽對照，不存進工單（要在比對「沒判讀到」之前拿掉）
+  const sources = (doc.videos[0]?.storyboard || []).map(s => s.src || '');
+  for (const v of doc.videos) for (const s of v.storyboard) delete s.src;
   const left = unread(doc, x ? x.rawText : isHtml ? (isSectionHtml(str()) ? sectionRaw(str()) : Extract.stripHtml(str())) : str());
   // 沒放進分鏡的行一定要列出來，不能因為字詞在別處出現過就當成讀到了
   doc.meta.unparsed = [...new Set([...rejected.map(t => t.slice(0, 200)), ...left.filter(t => !rejected.some(r => norm(r).includes(norm(t))))])].slice(0, 80);
-  return { doc };
+  return { doc, sources };
 }
 // 原文裡有、但轉出來的工單任何欄位都找不到的行：保留下來給使用者核對，不默默丟掉
 const norm = t => String(t).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');

@@ -127,5 +127,5 @@ async function place(doc, found, toJpeg) {
   }
   return stat;
 }
-return { collect, place, match, byName };
+return { collect, place, match, byName, MAX };
 })();
