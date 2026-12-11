@@ -789,7 +789,8 @@ function parseHtmlWorkOrder(htmlText, fileName, brands, forcedBrandId) {
     return parseFullAiHtml(htmlText, fileName, brand);
   }
 
-  if (isSectionHtml(htmlText)) return parseSectionHtml(htmlText, fileName, brand);
+  const wrapped = wrapSections(htmlText);
+  if (isSectionHtml(wrapped)) return parseSectionHtml(wrapped, fileName, brand);
 
   // Detect multi-video HTML style (h2 per video + h3 1. 內容大綱 / 2. 字幕 / 口播)
   if (/<h2\b[^>]*>[\s\S]*?<\/h2>/i.test(htmlText) && /<table\b/i.test(htmlText)) {
@@ -804,6 +805,13 @@ function parseHtmlWorkOrder(htmlText, fileName, brands, forcedBrandId) {
 const tableKinds = t => (parseHtmlTable(t)[0]?.cells || []).map(c => colKind(c.text));
 const isBoardTable = t => { const k = tableKinds(t); return k.includes('tc') && (k.includes('vis') || k.includes('desc')) && k.some(x => ['script', 'vo', 'sub', 'snd'].includes(x)); };
 const isSectionHtml = h => /<section\b/i.test(h) && (h.match(/<table\b[\s\S]*?<\/table>/gi) || []).some(isBoardTable);
+// AI 照 HTML 版提示詞整理、卻漏了 <section>：有 <dl> 資料欄和分鏡表時，每個 <h2> 補成一支影片
+const wrapSections = h => {
+  if (/<section\b/i.test(h) || !/<dl\b[\s\S]*?<dt\b/i.test(h) || !(h.match(/<table\b[\s\S]*?<\/table>/gi) || []).some(isBoardTable)) return h;
+  const parts = h.split(/(?=<h2\b)/i);
+  if (parts.length < 2) return h.replace(/(<\/h1>)([\s\S]*?)(<\/body>|$)/i, (m, a, b, c) => `${a}<section>${b}</section>${c}`);
+  return parts[0] + parts.slice(1).map(p => { const m = p.match(/^([\s\S]*?)(<\/body>[\s\S]*)?$/i); return `<section>${m[1]}</section>${m[2] || ''}`; }).join('');
+};
 // 去掉只有操作用途的東西（按鈕、目錄、開啟本機檔案的連結）
 const cleanHtml = h => h.replace(/<(script|style|nav|button|title)\b[\s\S]*?<\/\1>/gi, '').replace(/<a\b[^>]*href=["']file:[^>]*>\s*開啟[^<]*<\/a>/gi, '');
 // 供「沒判讀到」比對用的原文：每個儲存格、欄名、行內區塊各自分開
@@ -874,7 +882,7 @@ function parseSectionHtml(htmlText, fileName, brand) {
   }
 
   if (header) sharedNotes.unshift(textLines(header.replace(/<\/h1>/i, '$&\n')).join('\n'));
-  let extraId = 0;
+  let extraId = 0, project = '';
   const nextId = () => 'X' + String(++extraId).padStart(2, '0');
   const videos = sections.filter(hasBoard).map((sec, vi) => {
     const rawHead = (sec.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i) || [])[1] || '';
@@ -890,6 +898,12 @@ function parseSectionHtml(htmlText, fileName, brand) {
     const take = re => { const k = Object.keys(info).find(x => re.test(x)); if (!k) return ''; const v = info[k]; delete info[k]; return v; };
     const duration = take(/秒數|片長|長度/), specs = take(/輸出尺寸|影片規格|^尺寸/), naming = take(/檔名/), name = take(/工單名稱|影片名稱|標題/);
     const due = take(/交件|交付日|交期|截止/);
+    // 資料欄裡直接寫的交付規格（AI 提示詞 HTML 版就是這樣給）
+    const own = { rating: take(/^分級(標章)?$/), copyright: take(/^(版權(\s*CR)?|CR)$/i), logo: take(/^LOGO$/i), endcard: take(/^尾卡$/), cta: take(/^CTA$/i), frame: take(/^影片框$/), resizeRule: take(/^Resize$/i) };
+    for (const k in own) own[k] = blankCell(own[k]);
+    const proj = blankCell(take(/^專案(名稱)?$/));
+    project ||= proj;
+    for (const k in info) if (!blankCell(info[k])) delete info[k];
     for (const [k, v] of Object.entries(info)) notes.push(`${k}：${v}`);
     if (name) notes.unshift('工單名稱：' + name);
 
@@ -907,9 +921,11 @@ function parseSectionHtml(htmlText, fileName, brand) {
       const rows = parseHtmlTable(part), kinds = rows[0].cells.map(c => colKind(c.text)), heads = rows[0].cells.map(c => c.text), from = storyboard.length;
       for (const row of rows.slice(1)) {
         const cells = k => row.cells.filter((c, i) => kinds[i] === k);
-        const get = k => cells(k).map(c => textLines(c.html).join('\n')).filter(t => t && !/^[（(]無字?[）)]$|^—$/.test(t)).join('\n');
+        const get = k => cells(k).map(c => textLines(c.html).join('\n')).filter(t => blankCell(t) && !/^[（(]無字?[）)]$/.test(t)).join('\n');
         const script = splitScript(get('script'));
-        const assets = mergeSame(cells('mat').flatMap(c => sectionAssets(c.html, names, nextId)));
+        const assets = mergeSame(cells('mat').flatMap(c => sectionAssets(c.html, names, nextId))).filter(a => blankCell(a.label));
+        // 「分鏡圖」欄只記檔名，圖片另外加
+        for (const n of get('img').split(/[、；;,，\n]/).map(blankCell).filter(x => x && !/^(無圖|沒有)$/.test(x))) assets.push({ ...picAsset(n), assetId: nextId() });
         // 認不得的欄位帶著欄名放到特別注意，不丟掉
         const other = row.cells.map((c, i) => (!kinds[i] && oneLine(c.html) ? `${heads[i] || '其他'}：${oneLine(c.html)}` : '')).filter(Boolean);
         const tc = get('tc'), visual = [get('vis'), get('desc')].filter(Boolean).join('\n');
@@ -919,6 +935,7 @@ function parseSectionHtml(htmlText, fileName, brand) {
         const starts = cells('mat').flatMap(c => oneLine(c.html).match(/起始畫面\s*[A-Z]\d{2}(?:\s*\d{1,2}:\d{2})?/g) || []);
         storyboard.push({
           index: storyboard.length + 1, segment: group || `分鏡 ${storyboard.length + 1}`, timecode: timed ? timeText(timed[1]) : tc,
+          src: row.cells.map(c => oneLine(c.html)).filter(Boolean).join('｜'),
           sourceKind: /尾卡|LOGO/i.test(visual) ? 'endcard' : /(?<![A-Za-z])AI(?![A-Za-z])/.test(kindText) ? 'ai' : assets.some(a => a.path) ? 'gameplay' : 'tbd',
           visual, voiceoverText: [get('vo'), script.vo].filter(Boolean).join('\n'), subtitleText: [get('sub'), script.sub].filter(Boolean).join('\n'),
           audioCue: get('snd'), specialNote: [get('note'), script.zh, ...starts, ...other].filter(Boolean).join('\n'),
@@ -930,12 +947,13 @@ function parseSectionHtml(htmlText, fileName, brand) {
       voScript = [];
     }
 
-    const dueRaw = due || shared.dueDate || '', date = dueRaw.match(/(20\d\d)\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
+    const dueRaw = blankCell(due) || shared.dueDate || '', date = dueRaw.match(/(20\d\d)\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
     const delivery = {
       ...buildGenericDelivery('', bDef),
-      specs: makeField(specs || shared.specs, bDef.specs), namingRule: makeField(naming, bDef.namingRule),
-      rating: makeField(shared.rating, bDef.rating), copyright: makeField(shared.copyright, bDef.copyright, bDef.copyrightMissingHint),
-      logo: makeField(shared.logo, bDef.logo), endcard: makeField(shared.endcard, bDef.endcard), cta: makeField(shared.cta, bDef.cta),
+      specs: makeField(blankCell(specs) || shared.specs, bDef.specs), namingRule: makeField(blankCell(naming), bDef.namingRule),
+      rating: makeField(own.rating || shared.rating, bDef.rating), copyright: makeField(own.copyright || shared.copyright, bDef.copyright, bDef.copyrightMissingHint),
+      logo: makeField(own.logo || shared.logo, bDef.logo), endcard: makeField(own.endcard || shared.endcard, bDef.endcard), cta: makeField(own.cta || shared.cta, bDef.cta),
+      ...(own.frame && { frame: makeField(own.frame) }), ...(own.resizeRule && { resizeRule: makeField(own.resizeRule) }),
       dueDate: date ? makeField(`${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}`) : makeField('', '', dueRaw ? '工單寫：' + dueRaw : '原始工單未填交付日期，請確認')
     };
     const audioSubtitle = analyzeAudioSubtitle(/無口播|無旁白/.test(head) ? '無旁白' : '', storyboard, '');
@@ -950,7 +968,7 @@ function parseSectionHtml(htmlText, fileName, brand) {
   return {
     schemaVersion: '1.0',
     meta: {
-      batchTitle: title, sourceFile: fileName, sourceType: 'html', parserMode: 'rule', convertedAt: new Date().toISOString(), brandId: brand ? brand.id : 'unknown',
+      batchTitle: title, project, sourceFile: fileName, sourceType: 'html', parserMode: 'rule', convertedAt: new Date().toISOString(), brandId: brand ? brand.id : 'unknown',
       gameName: brand ? brand.displayName : '未標註', marketLanguage: brand ? brand.market : '繁體中文', campaign: '', dueDate: '', sharedNotes, warnings: []
     },
     videos
@@ -2478,9 +2496,9 @@ async function parseInput({ bytes, text, fileName, brands, forced = 'auto' }) {
   const rejected = doc.meta.rejected || [];
   delete doc.meta.rejected;
   // 每一鏡是從哪幾行讀來的：只給匯入前預覽對照，不存進工單（要在比對「沒判讀到」之前拿掉）
-  const sources = (doc.videos[0]?.storyboard || []).map(s => s.src || '');
+  const sources = doc.videos.map(v => v.storyboard.map(s => s.src || ''));
   for (const v of doc.videos) for (const s of v.storyboard) delete s.src;
-  const left = unread(doc, x ? x.rawText : isHtml ? (isSectionHtml(str()) ? sectionRaw(str()) : Extract.stripHtml(str())) : str());
+  const left = unread(doc, x ? x.rawText : isHtml ? (isSectionHtml(wrapSections(str())) ? sectionRaw(wrapSections(str())) : Extract.stripHtml(str())) : str());
   // 沒放進分鏡的行一定要列出來，不能因為字詞在別處出現過就當成讀到了
   doc.meta.unparsed = [...new Set([...rejected.map(t => t.slice(0, 200)), ...left.filter(t => !rejected.some(r => norm(r).includes(norm(t))))])].slice(0, 80);
   return { doc, sources };
