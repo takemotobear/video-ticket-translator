@@ -2013,6 +2013,145 @@ function parseReXlsx(x, fileName, brands, forced) {
   };
 }
 
+/* ---- 「五章工單」型 PDF：每鏡一塊（SC01 標題＋時間碼），左欄是參考圖、右欄是欄位；另有素材清單與交付規格表 ---- */
+const SPEC_HEAD = /^(SC\s*\d{1,2})\s+(.+?)\t(\d{1,2}:\d{2})\s*[‒–—\-~～]\s*(\d{1,2}:\d{2})\s*[·・]\s*(.*)$/;
+const SPEC_LABEL = /^(段落|畫面內容|特別注意|旁白(?:\s*\/\s*訪談\s*\/\s*致詞)?|字幕\s*[\/∕]\s*字卡|音效\s*[\/∕]\s*BGM|本鏡素材|這鏡用的素材)(?:\s*[：:]\s*|\t|$)(.*)$/;
+const SPEC_DL = { 交付日期: 'dueDate', 分級標章: 'rating', '版權 CR': 'copyright', 輸出尺寸: 'specs', LOGO: 'logo', 尾卡: 'endcard', 影片框: 'frame', Resize: 'resizeRule', CTA: 'cta', 檔名規則: 'namingRule' };
+const isSpecSheet = lines => lines.filter(l => SPEC_HEAD.test(l.text)).length >= 2 && lines.some(l => /畫面內容/.test(l.text));
+// PDF 自動換行的句子接回去；新的時間段落另起一行
+function specJoin(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  if (/^\d{1,2}:\d{2}/.test(b) || (/[。」]$/.test(a) && /^(旁白|訪談|致詞|全體|備選)/.test(b))) return a + '\n' + b;
+  return a + (/[A-Za-z0-9,.!?]$/.test(a) && /^[A-Za-z0-9]/.test(b) ? ' ' : '') + b;
+}
+// 同一欄往下的接續行
+function specMore(lines, i, x) {
+  let out = '';
+  for (let j = i + 1, y = lines[i].y; j < lines.length; j++) {
+    const l = lines[j];
+    if (l.page !== lines[i].page || l.cells.length !== 1 || Math.abs(l.x - x) > 3 || l.y - y > l.size * 2.6) break;
+    out = specJoin(out, l.text); y = l.y;
+  }
+  return out;
+}
+// 「欄名　內容」的值（同一行可能有兩組）
+function specValue(lines, key) {
+  for (let i = 0; i < lines.length; i++) {
+    const c = lines[i].cells, k = c.findIndex(x => x.text === key);
+    if (k >= 0 && c[k + 1]) return specJoin(c[k + 1].text, specMore(lines, i, c[k + 1].x));
+  }
+  // 欄名自己一行、內容在下面
+  const i = lines.findIndex(l => l.text === key), n = lines[i + 1];
+  return i >= 0 && n && n.cells.length === 1 && n.text.length > 20 ? specJoin(n.text, specMore(lines, i + 1, n.x)) : '';
+}
+function specAssets(lines) {
+  const map = new Map();
+  lines.forEach((l, i) => {
+    const c = l.cells;
+    if (c.length < 5 || !/^A\d{2}$/.test(c[0].text)) return;
+    const t = c.findIndex(x => /^\d{1,2}:\d{2}\s*[‒–—\-~～]/.test(x.text));
+    if (t < 2) return;
+    let label = c[1].text, tag = c.slice(2, t).map(x => x.text).join(' ');
+    for (let j = i + 1; j < lines.length && lines[j].page === l.page && lines[j].y - l.y < l.size * 4; j++) {
+      const m = lines[j].cells;
+      if (/^A\d{2}$/.test(m[0].text) || m.length > 2 || m[0].x < c[1].x - 3) break;
+      for (const x of m) if (Math.abs(x.x - c[1].x) < 4) label = specJoin(label, x.text); else if (c[2] && Math.abs(x.x - c[2].x) < 4) tag = specJoin(tag, x.text);
+    }
+    const status = c[c.length - 1].text, p = c.slice(t + 1, -1).map(x => x.text).find(x => /[\\/]|\.\w{2,4}$/.test(x)) || '';
+    map.set(c[0].text, { assetId: c[0].text, role: p || /已取得/.test(status) ? 'primary' : 'missing', tag: tag || status, label, path: p, timeRange: c[t].text.replace(/\s*[‒—\-~～]\s*/, '–'), note: status });
+  });
+  return map;
+}
+function specDelivery(lines, bDef) {
+  const out = {};
+  lines.forEach((l, i) => {
+    const c = l.cells, k = SPEC_DL[c[0].text];
+    if (!k || c.length < 3 || !/^(工單指定|自動帶入|工單沒寫|已確認|-)$/.test(c[2].text)) return;
+    let value = c[1].text;
+    for (let j = i + 1; j < lines.length && lines[j].page === l.page && lines[j].y - l.y < l.size * 4; j++) {
+      const m = lines[j].cells;
+      if (SPEC_DL[m[0].text] || m[0].x < c[1].x - 3) break;
+      for (const x of m) if (Math.abs(x.x - c[1].x) < 4) value = specJoin(value, x.text);
+    }
+    if (c[2].text === '工單沒寫') out[k] = { value: '', source: 'missing', note: '工單寫：' + value };
+    else if (k === 'dueDate') {
+      const d = value.match(/(20\d\d)\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
+      out[k] = d ? { value: `${d[1]}-${d[2].padStart(2, '0')}-${d[3].padStart(2, '0')}`, source: 'workorder', note: '工單寫：' + value } : { value: '', source: 'missing', note: '工單寫：' + value };
+    } else out[k] = { value, source: c[2].text === '自動帶入' ? 'brand_preset' : 'workorder', note: '' };
+  });
+  const base = buildGenericDelivery('', bDef);
+  return { ...base, ...out };
+}
+function specAlerts(lines) {
+  const out = [];
+  lines.forEach((l, i) => {
+    const m = l.cells.length === 2 && l.cells[0].text.match(/^提醒\s*[-－–]\s*(.+)$/);
+    if (m) out.push({ level: 'warning', category: m[1], text: specJoin(l.cells[1].text, specMore(lines, i, l.cells[1].x)) });
+  });
+  const head = lines.findIndex(l => l.text === '類別\t內容');
+  for (let j = head + 1; head >= 0 && j < lines.length && lines[j].page === lines[head].page; j++) {
+    const c = lines[j].cells;
+    if (c.length === 2 && c[0].text.length <= 6) out.push({ level: 'warning', category: c[0].text, text: c[1].text });
+    else if (c.length === 1 && out.length && c[0].x > lines[head].x + 20) out[out.length - 1].text = specJoin(out[out.length - 1].text, c[0].text);
+    else break;
+  }
+  return out;
+}
+function parseSpecSheet(x, fileName, brands, forced) {
+  const lines = x.lines, brand = detectBrand(`${fileName}\n${x.rawText}`, brands, forced), bDef = (brand && brand.defaults) || {};
+  const assets = specAssets(lines);
+  const heads = lines.map((l, i) => (SPEC_HEAD.test(l.text) ? i : -1)).filter(i => i >= 0);
+  const sb = heads.map((h, n) => {
+    const head = lines[h], [, no, title, from, to, rest] = head.text.match(SPEC_HEAD);
+    const pic = (x.pics || []).filter(p => p.page === head.page && p.y > head.y - 5 && p.y < head.y + 120).sort((a, b) => a.y - b.y)[0];
+    const first = lines.slice(h + 1, h + 4).find(l => l.cells.some(c => SPEC_LABEL.test(c.text)));
+    const col = pic ? pic.x + pic.w - 2 : first ? first.cells.find(c => SPEC_LABEL.test(c.text)).x - 2 : 0;
+    const f = {}; let key = '';
+    for (let j = h + 1; j < lines.length && lines[j].page === head.page && !SPEC_HEAD.test(lines[j].text); j++) {
+      const l = lines[j], cells = l.cells.filter(c => c.x >= col), left = l.cells[0].x < col;
+      if (key === '素材' && (left || !cells.length)) break; // 素材是每一鏡的最後一欄
+      if (!cells.length) continue;
+      if (left && /^\d+(\s*\/\s*\d+)?$/.test(cells[cells.length - 1].text)) break; // 頁尾頁碼
+      const t = cells.map(c => c.text).join('\t'), m = t.match(SPEC_LABEL);
+      if (m) key = /素材$/.test(m[1]) ? '素材' : m[1].startsWith('旁白') ? '旁白' : m[1].startsWith('字幕') ? '字幕' : m[1].startsWith('音效') ? '音效' : m[1];
+      if (key) f[key] = specJoin(f[key], (m ? m[2] : t).replace(/\t/g, ' '));
+    }
+    const [seg, type = ''] = (f['段落'] || '').split(/素材類型\s*[：:]/), kindText = type || rest;
+    const kind = /混合|實拍|拍攝/.test(kindText) ? 'mixed' : /既有/.test(kindText) ? 'existing_video' : /AI/i.test(kindText) ? 'ai' : /尾卡/.test(kindText) ? 'endcard' : /字卡/.test(kindText) ? 'graphic' : 'tbd';
+    const ids = [...new Set((f['素材'] || '').match(/A\d{2}/g) || [])];
+    return {
+      index: n + 1, segment: [`${no.replace(/\s/g, '')} ${title}`, seg.trim()].filter(Boolean).join('｜'), timecode: `${from}–${to}`, sourceKind: kind,
+      visual: [f['畫面內容'], type && '素材類型：' + type.trim()].filter(Boolean).join('\n'), voiceoverText: (f['旁白'] || '').replace(/^旁白\s*[：:]\s*/, ''), subtitleText: (f['字幕'] || '').replace(/^字幕\s*[：:]\s*/, ''), audioCue: f['音效'] || '', specialNote: f['特別注意'] || '',
+      aiPrompt: { firstFrame: '', img2vid: '' },
+      assets: ids.map(id => { const a = assets.get(id); return a ? { ...a } : { assetId: id, role: 'missing', tag: '待收集', label: (f['素材'].match(new RegExp(id + '\\s*([^、（(]+)')) || [])[1] || id, path: '', timeRange: '', note: '' }; }),
+      pic
+    };
+  });
+  const base = path.basename(fileName || '', path.extname(fileName || ''));
+  const title = specValue(lines, '標題') || base, length = specValue(lines, '片長'), prio = specValue(lines, '優先順序');
+  const used = new Set(sb.flatMap(s => s.assets.map(a => a.assetId)));
+  const delivery = specDelivery(lines, bDef), due = delivery.dueDate.note;
+  return {
+    schemaVersion: '1.0',
+    meta: {
+      batchTitle: title, sourceFile: fileName, sourceType: 'pdf', parserMode: 'rule', convertedAt: new Date().toISOString(), brandId: brand ? brand.id : 'unknown',
+      gameName: brand ? brand.displayName : '未標註', marketLanguage: brand ? brand.market : '繁體中文', campaign: '', dueDate: '', lang: '繁中', sharedNotes: [],
+      warnings: ['依「五章工單」版型判讀（分鏡、素材清單、交付規格表），PDF 換行處可能有誤，請對照原檔。', ...(/待確認/.test(due) ? ['交付日期在工單上仍註明待確認。' + due] : [])]
+    },
+    videos: [{
+      id: 'v1', code: specValue(lines, '影片編號').split(/[（(]/)[0].trim(), title, priority: /^(高|急|一般|低)/.test(prio) ? prio.split(/\s/)[0] : '一般',
+      productionType: specValue(lines, '製作類型') || '待確認', duration: (length.match(/(?:約\s*)?\d+\s*分鐘?(?:\s*\d+\s*秒)?|(?:約\s*)?\d+\s*秒/) || [length || '未標註'])[0], summary: specValue(lines, '摘要'),
+      audioSubtitle: {
+        needsVoiceover: sb.some(s => s.voiceoverText) ? 'yes' : 'tbd', voiceoverDetail: specValue(lines, '旁白錄製說明'),
+        needsSubtitle: sb.some(s => s.subtitleText) ? 'yes' : 'tbd', subtitleDetail: specValue(lines, '字幕說明'), bgmSfxNote: specValue(lines, '整體配樂')
+      },
+      storyboard: sb, assetsSummary: buildAssetsSummaryFromStoryboard(sb, [...assets.values()].filter(a => !used.has(a.assetId))), delivery, localizeTable: [],
+      specialRequirements: [specValue(lines, '特殊需求')].filter(Boolean), complianceAlerts: specAlerts(lines), notes: [specValue(lines, '備註')].filter(Boolean)
+    }]
+  };
+}
+
 async function parseInput({ bytes, text, fileName, brands, forced = 'auto' }) {
   const ext = path.extname(fileName).toLowerCase();
   const str = () => (text != null ? text : Extract.decodeText(bytes));
@@ -2020,7 +2159,7 @@ async function parseInput({ bytes, text, fileName, brands, forced = 'auto' }) {
   if (ext === '.xlsx') { x = await Extract.xlsx(bytes); doc = isReXlsx(x) ? parseReXlsx(x, fileName, brands, forced) : parseStructuredXlsx(x, fileName, brands, forced); }
   else if (ext === '.pptx') { x = await Extract.pptx(bytes); doc = parsePptxWorkOrder(x, fileName, brands, forced); }
   else if (ext === '.docx') { x = await Extract.docx(bytes); doc = parseDocxWorkOrder(x, fileName, brands, forced); }
-  else if (ext === '.pdf') { x = await Extract.pdf(bytes); const t = sceneTable(x.lines); doc = t ? parseSceneScript(x.lines, t, fileName, 'pdf', x.pics, brands, forced) : parseFreeformText(x.rawText.replace(/\t/g, ' | '), fileName, 'pdf', brands, forced, x.warning); }
+  else if (ext === '.pdf') { x = await Extract.pdf(bytes); const t = !isSpecSheet(x.lines) && sceneTable(x.lines); doc = isSpecSheet(x.lines) ? parseSpecSheet(x, fileName, brands, forced) : t ? parseSceneScript(x.lines, t, fileName, 'pdf', x.pics, brands, forced) : parseFreeformText(x.rawText.replace(/\t/g, ' | '), fileName, 'pdf', brands, forced, x.warning); }
   else if (ext === '.html' || ext === '.htm') { const h = str(); doc = parseHtmlWorkOrder(h, fileName, brands, forced); }
   else if (['.txt', '.md', ''].includes(ext)) { const l = plainLines(str()), t = sceneTable(l); doc = t ? parseSceneScript(l, t, fileName, 'text', [], brands, forced) : parseFreeformText(str(), fileName, 'text', brands, forced); }
   else throw new Error('不支援 ' + ext + ' 檔');
