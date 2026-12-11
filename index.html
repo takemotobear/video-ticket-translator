@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Ak/g0NgnQpnViDHi3n7tvKJgB+H5YpEMYw29PLof45o='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WavtZX4eWVtbHpeOEHHEmgWaKDRfYnMlKalOeNv4U2o='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <title>影片工單翻譯蒟蒻</title><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJrYiIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM1YjdiZmYiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzdjNGRlZSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U0NTViNSIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJraiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiNmZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNkZmQyZmYiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxOCIgZmlsbD0idXJsKCNrYikiLz48cGF0aCBkPSJNMjIgMTNoMjBjNC42IDAgNy40IDIuNCA4LjEgNi44bDMgMTguNGMuOSA1LjQtMi4zIDkuMy03LjYgOS4zSDMxbC04LjYgNy4yYy0xLjIgMS0yLjkuMS0yLjctMS40bC44LTUuOGgtMmMtNS4zIDAtOC41LTMuOS03LjYtOS4zbDMtMTguNGMuNy00LjQgMy41LTYuOCA4LjEtNi44eiIgZmlsbD0idXJsKCNraikiLz48cGF0aCBkPSJNMTkuNiAyMC4yYy4zLTEuNiAxLjMtMi40IDIuOS0yLjRoOS4yIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI3LjIgMjQuNmMwLTEuOSAyLTMuMSAzLjctMi4xbDkuNCA1LjZjMS42IDEgMS42IDMuMiAwIDQuMmwtOS40IDUuNmMtMS43IDEtMy43LS4yLTMuNy0yLjF6IiBmaWxsPSIjNmQ0YWVjIi8+PGcgZmlsbD0iI2E3OGJmYSI+PGNpcmNsZSBjeD0iMjAiIGN5PSIzNSIgcj0iMS41Ii8+PGNpcmNsZSBjeD0iMjMiIGN5PSI0MSIgcj0iMS4xIi8+PGNpcmNsZSBjeD0iNDUiIGN5PSI0MCIgcj0iMS41Ii8+PGNpcmNsZSBjeD0iNDQiIGN5PSIyMC41IiByPSIxLjEiLz48L2c+PC9zdmc+"><style>
 /* 色票：Primary #6366F1、Secondary #A855F7、Tertiary #EC4899、Accent #F59E0B、Neutral #F3F4F6 */
@@ -274,6 +274,8 @@ dialog.pv{width:min(920px,94vw);max-width:94vw}.pv fieldset{border:1px solid var
 /* 側欄標題盡量一行 */
 @media screen and (min-width:821px){.vids{margin-left:10px;padding-left:6px}.rail .vids button{padding:7px 6px;gap:0 4px;grid-template-columns:22px minmax(0,1fr) auto}.vids .vt{-webkit-line-clamp:1}}
 @media screen and (min-width:1200px){#app{--rw:clamp(220px,var(--rail,288px),min(480px,max(288px,100vw - 880px)))}}
+
+.bulk{max-height:50vh}.bulk .bp{margin:0 0 10px;padding:8px 12px 10px;border:1px solid var(--rule);border-radius:12px;min-width:0}.bulk .bp legend{padding:0 6px;font-weight:700}.bulk .bp legend label{display:flex;gap:8px;align-items:center;cursor:pointer}.bulk .bp legend .sm{font-weight:400}.bulk .bo{display:flex;flex-direction:column;gap:6px}.bulk .bk{display:flex;flex-direction:column;gap:6px;margin-left:22px;padding-left:10px;border-left:3px solid var(--pri2)}.bulk .bp>.o+.o,.bulk .bp>.o+.bo,.bulk .bp>.bo+.o,.bulk .bp>.bo+.bo{margin-top:6px}
 </style></head>
 <body><div id="app"></div><div id="print"></div><div id="toast" role="status"></div>
 <script type="application/json" id="embedded"></script>
@@ -3981,7 +3983,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.12.0', UPDATED = '2026-12-11';
+const VERSION = '1.13.0', UPDATED = '2026-12-11';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -4375,7 +4377,7 @@ function home() {
   return `<section class="page"><header class="site"><img src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt=""><div><h1>影片工單翻譯蒟蒻</h1><p class="sm mute">把各種格式的影片工單轉成統一的分鏡頁，檔案只在你的瀏覽器裡處理。</p></div></header>
     <div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">支援 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB）與備份 .json（上限 300 MB），可一次多個。圖檔可以和工單一起選，照檔名放到分鏡。檔案只在這台裝置處理，不會上傳。靠關鍵字、時間碼和表格判讀，寫法差很多時請對照原檔。<button type="button" class="more3" data-act="about">怎麼判讀、圖片支援</button></span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}${btn('sampleFile', '下載範例檔')}</div></div>
     <details class="aip"${aipOpen() ? ' open' : ''}><summary>工單寫法很不一樣？先請 AI 整理再匯入</summary><div class="aib"><div><ol class="sm"><li>按「複製 AI 整理提示詞」，貼到 ChatGPT、Claude、Gemini 等 AI 工具，最後面接上你的原始工單。</li><li>把 AI 回覆的內容整段複製。</li><li>回到這裡按「貼上文字」貼上，確認每一鏡的欄位後再匯入。</li></ol><p class="sm">一次有<b>好幾支影片</b>就用「HTML 版提示詞」，把 AI 給的程式碼整段貼上即可。</p><p class="sm">要<b>貼網址</b>給 AI 也可以，但只適合公開、以文字為主的網頁：不是每個 AI 都打得開網址，內嵌很多圖的大檔常被截斷。本網站不能用網址匯入。</p><p class="sm">貼上文字<b>帶不了圖片</b>，只會記下每一鏡要放哪個圖檔。匯入後把圖檔（例如 01.jpg、02.jpg）一次拖進工單頁，就會放到對應的分鏡。</p><p class="sm mute">交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。</p></div><div class="acts">${btn('aiPrompt', '複製 AI 整理提示詞', 'go')}${btn('aiPromptHtml', '複製 HTML 版提示詞')}${btn('aiFile', '下載 AI 整理範本')}</div></div></details>
-    <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length > 1 ? btn('mergeDlg', '整併工單') : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
+    <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length && !S.ro ? btn('dueBulk', '批次改交期') : ''}${S.list.length > 1 ? btn('mergeDlg', '整併工單') : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
     ${S.list.length ? libFilters() : ''}
     <div id="rows">${rowsHtml()}</div>
     <footer class="foot"><span>影片工單翻譯蒟蒻 v${VERSION}</span><span>資料只存在這台裝置的瀏覽器</span><button type="button" data-act="about">說明與常見問題</button><a href="https://github.com/takemotobear/video-ticket-translator" target="_blank" rel="noopener noreferrer">原始碼（GPLv3）</a></footer></section>`;
@@ -5025,6 +5027,46 @@ const A = {
     const o = await addDoc(doc, true); A.close(); show(o); resultDlg([summaryOf('貼上的文字', o.doc)], [], []);
   },
   async openSub(a) { const [id, i] = a.split(','); await A.open(id); if (S.row?.id === id) { S.vi = +i; render(); } },
+  // 批次改交期：照主專案列出每支影片，可整個主專案或整份工單一起勾
+  dueBulk() {
+    const vids = r => (r.kids?.length ? r.kids : [{ code: '', due: r.due }]);
+    const groups = [...tree(S.list)].map(([k, g], pi) => {
+      const rows = [...g.values()].flat();
+      const items = rows.map((r, ri) => {
+        const gid = `p${pi}o${ri}`, ks = vids(r), one = ks.length === 1;
+        const line = (x, vi) => `<label class="o"><input type="checkbox" value="${r.id}|${vi}" data-in="p${pi} ${gid}"><span>${one ? `<b>${esc(nice(r.title))}</b>` : `<b>${esc(x.code || pad(vi + 1))}</b> ${esc(r.subs?.[vi] || '')}`}<br><span class="sm mute">目前交期：${esc(dueText(x.due) || '未填')}</span></span></label>`;
+        return one ? line(ks[0], 0) : `<div class="bo"><label class="o"><input type="checkbox" data-grp="${gid}" data-in="p${pi}"><span><b>${esc(nice(r.title))}</b><br><span class="sm mute">整份 ${ks.length} 支影片</span></span></label><div class="bk">${ks.map(line).join('')}</div></div>`;
+      }).join('');
+      return `<fieldset class="bp"><legend><label><input type="checkbox" data-grp="p${pi}"> ${esc(k)}<span class="sm mute">（全選這個主專案）</span></label></legend>${items}</fieldset>`;
+    }).join('');
+    const d = dlg(`<h2>批次改交期</h2><p class="sm">勾選要改的影片，可以整個主專案或整份工單一起勾，再選新的交付日期。改完日曆會跟著更新，原本的「已完成 / 已移除」記號會取消。</p><div class="fl" role="group" aria-label="新的交付日期"><span>新的交付日期</span>${dpHtml('bd', '')}</div><div class="pickl bulk">${groups}</div><div class="e">${btn('dueBulkGo', '套用', 'go')}</div>`);
+    d.classList.add('bulkd');
+    d.addEventListener('change', e => {
+      const t = e.target; if (t.type !== 'checkbox') return;
+      if (t.dataset.grp) for (const x of d.querySelectorAll(`input[data-in~="${t.dataset.grp}"]`)) x.checked = t.checked;
+      // 群組勾選框反映底下的狀態：全勾 / 部分（半勾）/ 沒勾
+      for (const g of d.querySelectorAll('input[data-grp]')) { const xs = [...d.querySelectorAll(`input[value][data-in~="${g.dataset.grp}"]`)], n = xs.filter(x => x.checked).length; g.checked = n === xs.length; g.indeterminate = n > 0 && n < xs.length; }
+    });
+  },
+  async dueBulkGo() {
+    const date = $('#bd').value, picks = checked().filter(x => x.includes('|'));
+    if (!date) return toast('請先選新的交付日期');
+    if (!picks.length) return toast('請至少勾選一支影片');
+    await flush();
+    const by = new Map(); for (const p of picks) { const [id, vi] = p.split('|'); (by.get(id) || by.set(id, []).get(id)).push(+vi); }
+    let done = 0, locked = 0;
+    for (const [id, vis] of by) {
+      const old = S.list.find(r => r.id === id), mine = S.row?.id === id, doc = mine ? S.doc : await getDoc(id); if (!old || !doc) continue;
+      const was = new Set();
+      for (const vi of vis) { const v = doc.videos[vi]; if (!v) continue; if (lk(v, 'delivery')) { locked++; continue; } was.add(vDue(v)); v.delivery.dueDate = { value: date, source: 'confirmed', note: '' }; done++; }
+      const row = { ...rowOf(id, doc, old), at: old.at };
+      for (const key of [id, ...[...was, date].map(x => id + '|' + x)]) { delete S.cfg.dueDone?.[key]; delete S.cfg.dueHide?.[key]; }
+      S.list = S.list.map(r => r.id === id ? row : r); if (mine) { S.row = row; commit(); } // 開著的工單：算一步，可以復原
+      await Store.save(row, doc);
+    }
+    await saveRem(); A.close(); render(true);
+    toast(`已把 ${done} 支影片的交期改為 ${dueText(date)}${locked ? `；${locked} 支的交付頁已鎖定，沒有改` : ''}`);
+  },
   mergeDlg() {
     dlg(`<h2>整併工單</h2><p class="sm">勾選要放在一起的工單（至少 2 份）。整併後變成一份工單，每支腳本是裡面的一個子分頁，之後可以再用「拆分」分開。</p><div class="pickl">${[...S.list].sort((a, b) => b.at - a.at).map(r => pickRow(r.id, nice(r.title), `${proj(r).name}，${r.n} 支影片`)).join('')}</div><label class="fl"><span>整併後的名稱（可不填，預設用第一份的名稱）</span><input class="in" id="mname" placeholder="例如：十週年尾牙影片"></label><div class="e">${btn('mergeGo', '整併', 'go')}</div>`);
   },
@@ -5158,6 +5200,7 @@ const A = {
       ['它是怎麼讀懂工單的？', '用固定規則比對，不是 AI。先找「標題、長度、尺寸、交付日期（交期、截止日）、版權、CTA」這類關鍵字，再依時間碼、表格欄名和段落切成分鏡，把畫面、旁白、字幕對到各鏡。每個人寫法不同，差很多時可能切錯或漏掉：沒讀到的欄位會標「待確認」，對不上的原文列在總覽，請對照原檔，用「編輯」修正。'],
       ['為什麼有些工單很難讀對？', '本工具照固定規則找欄位，遇到下面幾種寫法最容易出錯：① 一個檔案放好幾支影片，中間夾著規範、素材表、缺片處理等章節；② 欄名各寫各的（旁白寫成口播、沒有鏡號欄、口播和字幕擠在同一格）；③ 同一鏡有好幾種時間（成片時間、素材原檔區間、占用秒數）；④ 配音稿另外放，沒有寫在分鏡表裡；⑤ 交期、尾卡、LOGO、CTA 原文就寫「待提供」，只能列待確認。碰到這類工單，建議先用 AI 整理成一支一份再貼上匯入。'],
       ['一般提示詞和 HTML 版差在哪？', '一般版輸出純文字，一次整理一支影片。HTML 版讓 AI 輸出網頁程式碼，一次可以放好幾支影片，交付規格各支分開。兩種都是複製 AI 的回覆，按「貼上文字」貼上，確認欄位後匯入；HTML 版也可以存成 .html 檔再用「選擇檔案」匯入。兩種都只記圖檔名稱，圖片本身要另外加：HTML 版會在分鏡圖欄寫 &lt;img src="01.jpg"&gt;，照這個檔名存好圖檔，匯入後一次拖進工單頁就會自動配到那一鏡。'],
+      ['好幾份工單要一起延期怎麼改？', '工單庫的「批次改交期」：照主專案列出每支影片，勾「全選這個主專案」或整份工單，也可以只勾其中幾支，選好新的交付日期按「套用」。日曆會跟著更新，原本的「已完成 / 已移除」記號會取消；交付頁已鎖定的影片不會改。'],
       ['怎麼把圖片依鏡序整包帶走？', '工單頁的「匯出」→「下載圖片包 .zip」：每一鏡的圖照鏡序命名（01.jpg、02.jpg…，多支影片是 V1_01.jpg、V2_01.jpg），沒對應的圖叫「未對應_01.jpg」，另附「圖片清單.csv」列出檔名、影片、鏡號與時間碼。解壓縮後把圖檔拖進同一份或別份工單，會照檔名自動配回對應的鏡。'],
       ['可以直接把網址丟給 AI 嗎？', '可以試，但有三個限制：① 不是每個 AI 工具、每種方案都能打開網址，打不開時可能用猜的回答；② 網頁檔很大、圖片直接嵌在檔案裡時，AI 常只讀到一部分；③ 本網站沒有「用網址匯入」，AI 整理完仍要把文字貼回來，圖片也要另外用檔案加。適合公開網址、以文字為主的網頁。提示詞已要求 AI 先回報讀到哪些章節和幾鏡，請核對過再讓它整理。公司內部或未公開的工單不要放上公開網址。'],
       ['圖片可以和工單一起匯入嗎？', '可以。選檔案或拖進來時，把一份工單和圖檔一起選，圖檔照工單「分鏡圖」欄的檔名或鏡號（01.jpg、鏡2.png）放到分鏡，對不上的放「未對應圖片」。'],
@@ -5172,7 +5215,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);

@@ -269,3 +269,5 @@ dialog.pv{width:min(920px,94vw);max-width:94vw}.pv fieldset{border:1px solid var
 /* 側欄標題盡量一行 */
 @media screen and (min-width:821px){.vids{margin-left:10px;padding-left:6px}.rail .vids button{padding:7px 6px;gap:0 4px;grid-template-columns:22px minmax(0,1fr) auto}.vids .vt{-webkit-line-clamp:1}}
 @media screen and (min-width:1200px){#app{--rw:clamp(220px,var(--rail,288px),min(480px,max(288px,100vw - 880px)))}}
+
+.bulk{max-height:50vh}.bulk .bp{margin:0 0 10px;padding:8px 12px 10px;border:1px solid var(--rule);border-radius:12px;min-width:0}.bulk .bp legend{padding:0 6px;font-weight:700}.bulk .bp legend label{display:flex;gap:8px;align-items:center;cursor:pointer}.bulk .bp legend .sm{font-weight:400}.bulk .bo{display:flex;flex-direction:column;gap:6px}.bulk .bk{display:flex;flex-direction:column;gap:6px;margin-left:22px;padding-left:10px;border-left:3px solid var(--pri2)}.bulk .bp>.o+.o,.bulk .bp>.o+.bo,.bulk .bp>.bo+.o,.bulk .bp>.bo+.bo{margin-top:6px}
