@@ -4,7 +4,8 @@ let dbp;
 const open = () => dbp ||= new Promise((ok, no) => {
   const r = indexedDB.open('konjac-workorder', 1);
   r.onupgradeneeded = () => { r.result.createObjectStore('list', { keyPath: 'id' }); r.result.createObjectStore('docs'); r.result.createObjectStore('kv'); };
-  r.onsuccess = () => ok(r.result);
+  // 瀏覽器中途關掉連線（清理儲存空間、另一個分頁升級）時，下次重新開
+  r.onsuccess = () => { const db = r.result; db.onclose = () => { dbp = null; }; db.onversionchange = () => { db.close(); dbp = null; }; ok(db); };
   r.onerror = () => no(r.error);
 });
 // 瀏覽器不給用 IndexedDB 時改放記憶體，功能照常，關閉分頁後消失
@@ -20,8 +21,10 @@ let temp = false;
 async function run(stores, mode, fn) {
   let db;
   try { db = await open(); } catch { temp = true; return fn(fake)?.result; }
+  let t;
+  try { t = db.transaction(stores, mode); } catch { dbp = null; db = await open(); t = db.transaction(stores, mode); } // 連線正在關閉
   return new Promise((ok, no) => {
-    const t = db.transaction(stores, mode), q = fn(t);
+    const q = fn(t);
     t.oncomplete = () => ok(q?.result);
     t.onerror = t.onabort = () => no(t.error || new Error('儲存失敗'));
   });

@@ -19,7 +19,7 @@ function doc(d) {
       batchTitle: str(m.batchTitle, 300) || '未命名工單', sourceFile: str(m.sourceFile, 300), sourceType: str(m.sourceType, 20),
       parserMode: str(m.parserMode, 20), convertedAt: str(m.convertedAt, 40), brandId: str(m.brandId, 80), gameName: str(m.gameName, 120),
       marketLanguage: str(m.marketLanguage, 120), campaign: str(m.campaign), dueDate: str(m.dueDate, 80),
-      project: str(m.project, 120).trim(), lang: pick(m.lang, LANGS, ''), sharedNotes: strs(m.sharedNotes), warnings: strs(m.warnings)
+      project: str(m.project, 120).trim(), lang: pick(m.lang, LANGS, ''), sharedNotes: strs(m.sharedNotes), warnings: strs(m.warnings), unparsed: strs(m.unparsed).slice(0, 80)
     },
     videos: d.videos.slice(0, 200).map(video)
   });
@@ -49,6 +49,7 @@ function video(v, i) {
     localizeTitle: str(v.localizeTitle, 20), localizeCols: strs(v.localizeCols).slice(0, 2).map(x => x.slice(0, 20)),
     localizeTable: arr(v.localizeTable).map(r => ({ source: str(r?.source), target: str(r?.target), note: str(r?.note) })),
     specialRequirements: strs(v.specialRequirements),
+    extraImages: arr(v.extraImages).slice(0, 80).filter(x => image(x?.image)).map(x => ({ image: x.image, from: str(x.from, 120) })),
     complianceAlerts: arr(v.complianceAlerts).map(x => ({ level: pick(x?.level, ['critical', 'warning', 'info'], 'info'), category: str(x?.category, 80), text: str(x?.text) })).filter(x => x.text),
     notes: strs(v.notes)
   };

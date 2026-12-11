@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.2.0', UPDATED = '2026-12-11';
+const VERSION = '1.3.0', UPDATED = '2026-12-11';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -120,7 +120,7 @@ const DESC = { cal: '工單交期會自動放進日曆，也可以自己新增�
 const fld = (label, html, o = {}) => o.grp ? `<div class="fl ${o.c || ''}" role="group" aria-label="${label}"><span>${label}</span>${html}</div>` : `<label class="fl ${o.c || ''}"><span>${label}</span>${html}</label>`;
 const DEFOPT = { productionType: ['實機錄屏剪輯', 'AI 生成影片', 'KOL 素材剪輯', '字卡 / 示意', '混合製作', '待確認'], priority: ['一般', '優先', '急件'] };
 const optList = (key, cur) => [...new Set([...DEFOPT[key], ...(S.opts[key] || []), ...S.doc.videos.map(x => x[key]), cur])].filter(Boolean);
-const dd = (id, cur, list, o = {}) => { const L = list.map(x => Array.isArray(x) ? x : [x, x]), on = L.find(x => x[0] === cur); return `<div class="dd"><input type="hidden" id="${id}" value="${esc(cur)}"${o.lib ? ` data-lib="${o.lib}"` : ''}${o.path ? ` data-path="${o.path}"` : ''}${o.rr ? ' data-rr="1"' : ''}${o.tp ? ` data-tp="${o.tp}"` : ''}><button type="button" class="in ddb" data-act="ddOpen" aria-haspopup="listbox" aria-expanded="false"><span>${esc(on ? on[1] : cur) || '請選擇'}</span>${svg('<path d="M6 9l6 6 6-6"/>')}</button><ul class="ddl" role="listbox" hidden>${L.map(([k, l]) => `<li role="option" tabindex="0" data-act="ddPick" data-arg="${esc(k)}" aria-selected="${k === cur}">${esc(l)}</li>`).join('')}${o.fixed ? '' : `<li role="option" tabindex="0" class="nw" data-act="ddPick" data-arg="">＋ 新增${o.what || '選項'}…</li>`}</ul></div>${o.fixed ? '' : `<input class="in np" id="${id}n" placeholder="輸入新的${o.what || '選項'}"${o.path ? ` data-path="${o.path}" data-opt="${o.opt}"` : ''} hidden>`}`; };
+const dd = (id, cur, list, o = {}) => { const L = list.map(x => Array.isArray(x) ? x : [x, x]), on = L.find(x => x[0] === cur); return `<div class="dd"><input type="hidden" id="${id}" value="${esc(cur)}"${o.lib ? ` data-lib="${o.lib}"` : ''}${o.path ? ` data-path="${o.path}"` : ''}${o.rr ? ' data-rr="1"' : ''}${o.tp ? ` data-tp="${o.tp}"` : ''}${o.grade ? ' data-grade="1"' : ''}${o.assign !== undefined ? ` data-assign="${o.assign}"` : ''}><button type="button" class="in ddb" data-act="ddOpen" aria-haspopup="listbox" aria-expanded="false"><span>${esc(on ? on[1] : cur) || '請選擇'}</span>${svg('<path d="M6 9l6 6 6-6"/>')}</button><ul class="ddl" role="listbox" hidden>${L.map(([k, l]) => `<li role="option" tabindex="0" data-act="ddPick" data-arg="${esc(k)}" aria-selected="${k === cur}">${esc(l)}</li>`).join('')}${o.fixed ? '' : `<li role="option" tabindex="0" class="nw" data-act="ddPick" data-arg="">＋ 新增${o.what || '選項'}…</li>`}</ul></div>${o.fixed ? '' : `<input class="in np" id="${id}n" placeholder="輸入新的${o.what || '選項'}"${o.path ? ` data-path="${o.path}" data-opt="${o.opt}"` : ''} hidden>`}`; };
 const hlMode = t => esc(t).replace(/(滿版|滿屏|全版|滿幅|填滿)|(套框|影片框|加框)/g, (m, a) => `<mark class="mk ${a ? 'full' : 'frame'}" title="${a ? '滿版' : '套框'}">${m}</mark>`);
 const hd = (v, k, title, small, acts) => `<div class="hd"><div class="ht"><h2>${badge(v, k)}${title}${small ? `<small>${small}</small>` : ''}</h2><p class="pd">${DESC[k]}</p></div><div class="acts">${acts}</div></div>`;
 // 分鏡比例：手動 > 工單明寫為主 / 只出 > 工單只有一種尺寸 > 預設 16:9
@@ -151,15 +151,24 @@ function pages(v) {
   return [['overview', '總覽'], ['board', '分鏡'], ...v.storyboard.map((s, i) => ['shot:' + i, pad(i + 1)]), ['sound', '旁白字幕'], ['assets', '素材'], ['delivery', '交付'], ...(v.localizeTable.length ? [['localize', v.localizeTitle || '日繁對照']] : [])];
 }
 // 時間碼拆成起、訖兩段，窄欄位時各占一行
-const tcHtml = t => String(t).split(/\s*[–—~～〜-]\s*/).filter(Boolean).map((x, i) => `<span>${i ? '–' : ''}${esc(x)}</span>`).join('');
-const tcV = t => { const p = String(t).split(/\s*[–—~～〜-]\s*/).filter(Boolean); return `<span class="tcv num">${p.length === 2 && p.every(x => /\d/.test(x)) ? `<span>${esc(p[0])}</span><span aria-hidden="true">|</span><span>${esc(p[1])}</span>` : `<span>${esc(t)}</span>`}</span>`; };
+// 時間碼一律顯示成 MM:SS - MM:SS（只改顯示，資料保留工單原字串；看不懂的寫法照原樣）
+const mmss = n => { const m = Math.floor(n / 60), s = +(n - m * 60).toFixed(2); return pad(m) + ':' + (s < 10 ? '0' : '') + s; };
+function fmtTc(t) {
+  const raw = String(t ?? '').trim(), U = '(\\d+(?::\\d{1,2}){0,2}(?:\\.\\d+)?)\\s*(s|秒)?';
+  const m = raw.match(new RegExp('^' + U + '(?:\\s*(?:[–—~～〜-]|到|至)\\s*' + U + ')?$', 'i'));
+  if (!m || (!m[3] && !m[2] && !m[1].includes(':'))) return raw;
+  return [m[1], m[3]].filter(Boolean).map(x => mmss(x.split(':').reduce((a, b) => a * 60 + +b, 0))).join(' - ');
+}
+const tc1 = t => t ? `<span class="tc1 num">${esc(fmtTc(t))}</span>` : '';
+// 能不能拖拉排序（閱讀與編輯模式都可以，鎖定時不行）
+const canSort = (v, page) => !S.ro && !PRINT && !S.show && !lk(v, 'board', page);
 const grip = i => `<button type="button" class="grip" data-act="noop" data-grip="${i}" aria-label="調整第 ${i + 1} 鏡順序：拖拉，或按方向鍵" title="按住拖拉，或用方向鍵調整順序">${svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>')}</button>`;
 function timeline(v) {
   const w = weights(v.storyboard), kinds = [...new Set(v.storyboard.map(s => s.sourceKind))];
   const lane = fn => `<div class="lane">${v.storyboard.map((s, i) => fn(s, i, `flex:${w[i]} 1 0`)).join('')}</div>`;
   if (!w.length) return '';
   return `<div><h3 class="h3">剪輯時間軸</h3><div class="tl">
-    <span>畫面</span>${lane((s, i, f) => `<button class="clip" style="${f};--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" title="${esc(s.segment + ' ' + s.timecode)}"><b class="num">${pad(i + 1)}</b><small class="num">${s.timecode ? tcHtml(s.timecode) : esc(s.segment)}</small></button>`)}
+    <span>畫面</span>${lane((s, i, f) => `<button class="clip" style="${f};--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" title="${esc(s.segment + ' ' + fmtTc(s.timecode))}"><b class="num">${pad(i + 1)}</b></button>`)}
     <span class="v">旁白</span>${lane((s, i, f) => `<i class="${s.voiceoverText.trim() ? 'v' : ''}" style="${f}"></i>`)}
     <span class="s">字幕 / 字卡</span>${lane((s, i, f) => `<i class="${s.subtitleText.trim() ? 's' : ''}" style="${f}"></i>`)}
   </div><div class="legend">${kinds.map(k => `<span><i style="--k:var(--k-${k})"></i>${KIND[k]}</span>`).join('')}${v.storyboard.every(s => secs(s.timecode)) ? '' : '<span>工單沒寫完整秒數，各鏡以等長顯示</span>'}</div></div>`;
@@ -186,31 +195,33 @@ const P = {
         <button class="fact ${subCls(a.needsSubtitle)}" data-act="go" data-arg="sound"><span>字幕 / 字卡</span><b>${SUB[a.needsSubtitle]}</b></button>
         <div class="fact"><span>片長</span>${editing() ? tx(b + 'duration', v.duration, { one: 1 }) : `<b class="num" title="${esc(v.duration)}">${esc(shortDur(v.duration))}</b>`}</div>
         <button class="fact ${r.length ? '' : 'bad'}" data-act="go" data-arg="delivery"><span>尺寸</span><b class="num">${r.length ? r.map(x => x[0]).join('、') : '待確認'}</b></button>
-        <button class="fact ${d.dueDate.value ? '' : 'bad'}" data-act="go" data-arg="delivery"><span>交付日期</span><b class="num">${esc(d.dueDate.value || '待確認')}</b></button>
+        <button class="fact ${d.dueDate.value ? '' : 'bad'}" data-act="go" data-arg="delivery"><span>交付日期</span><b class="num">${esc(dueText(d.dueDate.value) || '待確認')}</b></button>
       </div>
       ${timeline(v)}
+      ${v.storyboard.length ? `<div><h3 class="h3">分鏡與旁白時間表</h3>${shotTable(v, b, 'overview')}</div>` : ''}
       ${editing() ? `<div class="nts"><div class="nt"><h3>提醒事項</h3>${v.complianceAlerts.map((x, i) => `<div class="al">${fld('類別', tx(b + `complianceAlerts.${i}.category`, x.category, { one: 1, ph: '例如：版權' }))}${fld('內容', tx(b + `complianceAlerts.${i}.text`, x.text, { ph: '提醒內容' }))}${btn('rmAlert', '移除', 'xs bad', i)}</div>`).join('')}<div>${btn('addAlert', '新增提醒', 'xs')}</div></div>
         <label class="nt"><h3>特殊需求</h3>${lines(b + 'specialRequirements', v.specialRequirements)}</label><label class="nt"><h3>備註</h3>${lines(b + 'notes', v.notes)}</label><label class="nt"><h3>整份工單共通規格</h3>${lines('meta.sharedNotes', m.sharedNotes)}</label></div>` : ''}
       ${m.warnings.length ? `<p class="mute sm">${m.warnings.map(esc).join('<br>')}</p>` : ''}
+      ${m.unparsed?.length ? `<details class="more"><summary>待確認：匯入時有 ${m.unparsed.length} 行原文沒判讀到</summary><ul class="sm">${m.unparsed.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}
       ${groups.length && !editing() ? `<div><h3 class="h3">注意事項與備註</h3><div class="nts">${groups.map(g => `<div class="nt"><h3>${g[0]}</h3><ul>${g[1].map(x => `<li class="pre">${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div></div>` : ''}
     </section>`;
   },
   board(v, b) {
     if (S.bv === 'table' && !PRINT) return boardTable(v, b);
     const [r] = ratioOf(v), ar = `aspect-ratio:${r.replace(':', '/')}`, ed = editing();
-    return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, ed ? btn('addShot', '新增一鏡', 'xs') + '<span class="sm mute">按住卡片左上角的點點拖拉，可調整順序</span>' : '')}
+    return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, (ed ? btn('addShot', '新增一鏡', 'xs') : '') + (canSort(v, 'board') ? '<span class="sm mute">按住卡片左上角的點點拖拉，可調整順序</span>' : ''))}
       <div class="grid${r === '16:9' ? '' : ' tall'}">${v.storyboard.map((s, i) => `<article class="card" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" data-img="${i}" data-sort="${i}" tabindex="0" aria-label="第 ${i + 1} 鏡 ${esc(s.segment)}，按 Enter 開啟">
-        <div class="th">${ed ? grip(i) : ''}<b class="num">${pad(i + 1)}</b></div>
-        <div class="tm">${s.timecode ? tcV(s.timecode) : ''}<span>${esc(s.segment)}</span></div>
+        <div class="th">${canSort(v, 'board') ? grip(i) : ''}<b class="num">${pad(i + 1)}</b></div>
+        <div class="tm">${tc1(s.timecode)}<span>${esc(s.segment)}</span></div>
         <div class="mid"><div class="thumb" style="${ar}">${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : `<span class="noimg">尚無分鏡圖</span><p class="pre">${esc(s.visual || '（沒有畫面說明）')}</p>`}</div>
         <div class="bd">${s.image ? `<p class="vis pre">${esc(s.visual)}</p>` : ''}${ln(s)}</div></div>
-        <div class="ft"><span>${KIND[s.sourceKind]}</span><span>素材 ${esc(s.assets.map(a => a.assetId).join('、') || '未指定')}</span></div></article>`).join('')}</div></section>`;
+        <div class="ft"><span>${KIND[s.sourceKind]}</span><span>本鏡素材 ${esc(s.assets.map(a => a.assetId).join('、') || '未指定')}</span></div></article>`).join('')}</div></section>`;
   },
   shot(v, b, i) {
     const s = v.storyboard[i], p = b + `storyboard.${i}.`, ed = editing(), edA = ed && !lk(v, 'assets'), canPic = !S.ro && !S.show && !PRINT && !lk(v, 'board'), [r] = ratioOf(v);
     const blk = (c, label, key, none) => s[key].trim() || ed ? `<div class="blk ${c}"><span>${label}</span><div class="t pre">${tx(p + key, s[key])}</div></div>` : none ? `<div class="blk off"><span>${none}</span></div>` : '';
-    return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, (ed ? btn('moveShot', '往前移', 'xs', i + ',-1') + btn('moveShot', '往後移', 'xs', i + ',1') + btn('delShot', '刪除這鏡', 'xs bad', i) : ''))}
-      <div class="cap"><div class="nl"><b class="no num">第 ${i + 1} 鏡</b></div>${ed ? `<div class="fg g3">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '例如：0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}</div>` : `${s.timecode ? tcV(s.timecode) : ''}<h3>${esc(s.segment)}</h3><span class="chip" style="background:var(--k-${s.sourceKind});color:var(--ink)">${KIND[s.sourceKind]}</span>`}</div>
+    return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, ed ? btn('delShot', '刪除這鏡', 'xs bad', i) : '')}
+      <div class="cap"><div class="nl">${canSort(v, 'board') ? `<span class="mvs" title="單格檢視用這兩顆按鈕調整順序">${btn('moveShot', '往前移', 'xs', i + ',-1')}${btn('moveShot', '往後移', 'xs', i + ',1')}</span>` : ''}<b class="no num">第 ${i + 1} 鏡</b></div>${ed ? `<div class="fg g3">${fld('時間（開始 - 結束）', tx(p + 'timecode', fmtTc(s.timecode), { one: 1, ph: '00:00 - 00:03' }))}${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}</div>` : `${s.timecode ? `<div class="nl">${tc1(s.timecode)}</div>` : ''}<h3>${esc(s.segment)}</h3><span class="chip" style="background:var(--k-${s.sourceKind});color:var(--ink)">${KIND[s.sourceKind]}</span>`}</div>
       <div class="shot${r === '16:9' ? '' : ' tall'}" style="--r:${r.replace(':', '/')}"><div class="l">
         <div class="frame" style="--k:var(--k-${s.sourceKind});aspect-ratio:${r.replace(':', '/')}" data-img="${i}">${s.image ? '' : '<span class="noimg">尚無分鏡圖</span>'}${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : ed ? '' : `<div class="big pre">${esc(s.visual || '（沒有畫面說明）')}</div>`}${canPic ? `<div class="io">${s.image ? btn('rmImg', '移除圖片', 'xs', i) : ''}${btn('pickImg', s.image ? '換圖片' : '加參考圖', 'xs', i)}</div>` : ''}</div>
       </div><div class="r">
@@ -218,7 +229,7 @@ const P = {
         ${s.image || ed ? `<div class="blk vz"><span>畫面</span><div class="t pre">${tx(p + 'visual', s.visual, { ph: '畫面內容' })}</div></div>` : ''}
         ${s.aiPrompt.firstFrame || s.aiPrompt.img2vid ? `<details class="more ai"${PRINT ? ' open' : ''}><summary>AI 生成指令</summary>${[['首幀圖', 'firstFrame'], ['圖生影片', 'img2vid']].filter(x => s.aiPrompt[x[1]]).map(x => `<p style="margin-top:8px"><b>${x[0]}</b> ${btn('copy', '複製', 'xs', s.aiPrompt[x[1]])}<br><span class="pre">${esc(s.aiPrompt[x[1]])}</span></p>`).join('')}</details>` : ''}
         ${blk('v', '旁白', 'voiceoverText', '這鏡沒有旁白')}${blk('s', '字幕 / 字卡', 'subtitleText', '這鏡不上字')}${blk('', '音效 / BGM', 'audioCue')}
-        <div class="as"><b class="sm">這鏡用的素材（${s.assets.length}）</b>${s.assets.map((a, j) => edA ? `<div class="a1 ae">${fld('素材名稱', tx(p + `assets.${j}.label`, a.label, { one: 1, ph: '例如：角色立繪' }))}${fld('時間碼', tx(p + `assets.${j}.timeRange`, a.timeRange, { one: 1, ph: '例如：00:10–00:15' }))}${fld('檔案路徑', tx(p + `assets.${j}.path`, a.path, { one: 1, ph: '例如：素材/角色立繪.png' }), { c: 'wide' })}${btn('rmAsset', '移除這項', 'xs bad', i + ',' + j)}</div>` : `<div class="a1 ${a.role}"><b class="num aid">${esc(a.assetId)}</b><span>${esc(a.label || a.tag)}${a.timeRange ? `　<b class="num">${esc(a.timeRange)}</b>` : ''}</span>${a.path ? btn('copy', '複製路徑', 'xs', a.path) : '<span></span>'}<span class="p">${esc(a.tag)}${a.inferred ? '，系統推測請確認' : ''}${a.path ? '<br>' + esc(a.path) : ''}</span></div>`).join('')}${edA ? btn('addAsset', '新增素材', 'xs', i) : s.assets.length ? '' : '<span class="mute sm">工單沒有指定素材</span>'}</div>
+        <div class="as"><b class="sm">本鏡素材</b>${s.assets.map((a, j) => edA ? `<div class="a1 ae">${fld('素材名稱', tx(p + `assets.${j}.label`, a.label, { one: 1, ph: '例如：角色立繪' }))}${fld('時間碼', tx(p + `assets.${j}.timeRange`, a.timeRange, { one: 1, ph: '例如：00:10–00:15' }))}${fld('檔案路徑', tx(p + `assets.${j}.path`, a.path, { one: 1, ph: '例如：素材/角色立繪.png' }), { c: 'wide' })}${btn('rmAsset', '移除這項', 'xs bad', i + ',' + j)}</div>` : `<div class="a1 ${a.role}"><b class="num aid">${esc(a.assetId)}</b><span>${esc(a.label || a.tag)}${a.timeRange ? `　<b class="num">${esc(a.timeRange)}</b>` : ''}</span>${a.path ? btn('copy', '複製路徑', 'xs', a.path) : '<span></span>'}<span class="p">${esc(a.tag)}${a.inferred ? '，系統推測請確認' : ''}${a.path ? '<br>' + esc(a.path) : ''}</span></div>`).join('')}${edA ? btn('addAsset', '新增素材', 'xs', i) : s.assets.length ? '' : '<span class="mute sm">工單沒有指定素材</span>'}</div>
       </div></div>${shotNav(v, i)}</section>`;
   },
   sound(v, b) {
@@ -230,7 +241,7 @@ const P = {
       <div class="verd"><div class="${cls(voCls(a.needsVoiceover))}">旁白<b>${editing() ? sel(p + 'needsVoiceover', a.needsVoiceover, VO) : VO[a.needsVoiceover]}</b><p class="pre">${tx(p + 'voiceoverDetail', a.voiceoverDetail)}</p>${ca('voiceoverText', '旁白')}</div>
       <div class="${cls(subCls(a.needsSubtitle))}">字幕 / 字卡<b>${editing() ? sel(p + 'needsSubtitle', a.needsSubtitle, SUB) : SUB[a.needsSubtitle]}</b><p class="pre">${tx(p + 'subtitleDetail', a.subtitleDetail)}</p>${ca('subtitleText', '字幕')}</div></div>
       <hr><p><b>整體配樂：</b>${tx(p + 'bgmSfxNote', a.bgmSfxNote, { one: 1, empty: '未指定' })}</p>
-      <hr><div class="wrap st"><table class="stk"><thead><tr><th style="width:130px">鏡號</th><th class="v" style="width:33%">旁白</th><th class="s" style="width:33%">字幕 / 字卡</th><th>音效 / BGM</th></tr></thead><tbody>${v.storyboard.map((s, i) => `<tr><td><button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button> <span class="num">${esc(s.timecode)}</span><br><span class="sm">${esc(s.segment)}</span><br><span class="sm mute">${KIND[s.sourceKind]}</span></td>${['voiceoverText', 'subtitleText', 'audioCue'].map((k, j) => `<td class="pre ${j < 2 ? (s[k].trim() ? 'vs'[j] : 'off') : ''}" data-l="${['旁白', '字幕 / 字卡', '音效 / BGM'][j]}">${editing() && !lk(v, 'board') ? tx(b + `storyboard.${i}.${k}`, s[k]) : (j < 2 && s[k].trim() && !PRINT ? `<button class="cp" data-act="copy" data-arg="${esc(s[k].trim())}" title="複製這段" aria-label="複製第 ${i + 1} 鏡${['旁白', '字幕'][j]}">${svg(ICON.copy)}</button>` : '') + esc(s[k].trim() || ['無旁白', '不上字', ''][j])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <hr>${shotTable(v, b, 'sound')}
     </section>`;
   },
   assets(v, b) {
@@ -239,27 +250,42 @@ const P = {
     const as = (r, k, ph) => fld(ph, `<input class="in" data-as="${esc(r.assetId)}|${k}" value="${esc(r[k])}" placeholder="${ph}">`);
     const cell = (s, si, r) => {
       const u = s.assets.map((a, j) => [a, j]).filter(x => x[0].assetId === r.assetId);
-      if (ed) return `<td class="c" data-l="${pad(si + 1)} ${esc(s.timecode)}">${u.length ? u.map(([a, j]) => tx(b + `storyboard.${si}.assets.${j}.timeRange`, a.timeRange, { one: 1, ph: '時間碼' })).join('') + `<button data-act="unuse" data-arg="${esc(r.assetId)}|${si}" class="sm" style="color:var(--bad)">不用</button>` : `<button data-act="use" data-arg="${esc(r.assetId)}|${si}" aria-label="第 ${si + 1} 鏡使用這項素材">＋</button>`}</td>`;
+      if (ed) return `<td class="c" data-l="${pad(si + 1)} ${esc(fmtTc(s.timecode))}">${u.length ? u.map(([a, j]) => tx(b + `storyboard.${si}.assets.${j}.timeRange`, a.timeRange, { one: 1, ph: '時間碼' })).join('') + `<button data-act="unuse" data-arg="${esc(r.assetId)}|${si}" class="sm" style="color:var(--bad)">不用</button>` : `<button data-act="use" data-arg="${esc(r.assetId)}|${si}" aria-label="第 ${si + 1} 鏡使用這項素材">＋</button>`}</td>`;
       if (!u.length) return '<td class="c"></td>';
-      if (r.role === 'missing') return `<td class="c x" data-l="${pad(si + 1)} ${esc(s.timecode)}">缺</td>`;
+      if (r.role === 'missing') return `<td class="c x" data-l="${pad(si + 1)} ${esc(fmtTc(s.timecode))}">缺</td>`;
       const q = u.every(x => x[0].inferred);
-      return `<td class="c ${q ? 'q' : 'u'}" data-l="${pad(si + 1)} ${esc(s.timecode)}">${esc(u.map(x => x[0].timeRange).filter(Boolean).join('、')) || (q ? '推測有用' : '✓ 有用到')}</td>`;
+      return `<td class="c ${q ? 'q' : 'u'}" data-l="${pad(si + 1)} ${esc(fmtTc(s.timecode))}">${esc(u.map(x => x[0].timeRange).filter(Boolean).join('、')) || (q ? '推測有用' : '✓ 有用到')}</td>`;
     };
-    return `<section class="page fill">${hd(v, 'assets', '素材', `共 ${rows.length} 項`, (ed ? btn('newAsset', '新增素材', 'xs') : '') + tools(v, 'assets'))}${rows.length ? `<p class="sm mute">每一欄是一個鏡號。「✓ 有用到」或時間碼＝這一鏡會用到該素材；「缺」＝需要但還沒有檔案。${guess ? '斜線底＝系統推測，請確認。' : ''}</p>` : ''}
-      ${rows.length ? `<div class="wrap"><table class="mx stk"><thead><tr><th>素材</th>${sb.map((s, i) => `<th class="c"><button data-act="go" data-arg="shot:${i}" class="num">${pad(i + 1)}<br>${esc(s.timecode)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(r => {
+    const loose = v.extraImages || [], canPut = !S.ro && !PRINT && !S.show && !lk(v, 'board', 'assets');
+    const looseHtml = loose.length ? `<div><h3 class="h3">未對應圖片<span class="cnt">${loose.length}</span></h3><p class="sm mute">匯入時抓到、但判斷不出屬於哪一鏡的圖片。選鏡號就會放到那一鏡。</p><div class="xim">${loose.map((x, k) => `<figure><img src="${x.image}" alt="未對應圖片 ${k + 1}"><figcaption class="sm mute">${esc(x.from)}</figcaption>${canPut ? dd('xi' + k, '', sb.map((s, i) => [String(i), `放到第 ${i + 1} 鏡${s.image ? '（換掉原圖）' : ''}`]), { fixed: 1, assign: k }) + btn('delExtra', '移除', 'xs bad', k) : ''}</figure>`).join('')}</div></div>` : '';
+    return `<section class="page${loose.length ? '' : ' fill'}">${hd(v, 'assets', '素材', `共 ${rows.length} 項`, (ed ? btn('newAsset', '新增素材', 'xs') : '') + tools(v, 'assets'))}${rows.length ? `<p class="sm mute">每一欄是一個鏡號。「✓ 有用到」或時間碼＝這一鏡會用到該素材；「缺」＝需要但還沒有檔案。${guess ? '斜線底＝系統推測，請確認。' : ''}</p>` : ''}
+      ${rows.length ? `<div class="wrap"><table class="mx stk"><thead><tr><th>素材</th>${sb.map((s, i) => `<th class="c"><button data-act="go" data-arg="shot:${i}" class="num">${pad(i + 1)}<br>${tc1(s.timecode)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(r => {
         const other = r.usedInShots.filter(u => !/^#\d/.test(u));
-        return `<tr><td><div class="am"><b class="num aid">${ed ? '' : esc(r.assetId)}</b><div>${ed ? as(r, 'label', '素材名稱') + as(r, 'path', '路徑') + as(r, 'tag', '類型') : `<b>${esc(r.label || r.tag)}</b> <span class="chip ${r.role === 'missing' ? 'missing' : ''}">${esc(r.tag)}</span>${other.length ? ` <span class="sm">${esc(other.join('、'))}</span>` : ''}<br><span class="sm mute">${esc(r.path || '路徑待確認')}</span>`}</div>${ed ? btn('delAsset', '移除', 'xs bad', r.assetId) : r.path ? btn('copy', '複製路徑', 'xs', r.path) : ''}</div></td>${sb.map((s, si) => cell(s, si, r)).join('')}</tr>`; }).join('')}</tbody></table></div>` : '<p class="mute">這支影片沒有素材資料。可按「編輯」新增。</p>'}</section>`;
+        return `<tr><td><div class="am"><b class="num aid">${ed ? '' : esc(r.assetId)}</b><div>${ed ? as(r, 'label', '素材名稱') + as(r, 'path', '路徑') + as(r, 'tag', '類型') : `<b>${esc(r.label || r.tag)}</b> <span class="chip ${r.role === 'missing' ? 'missing' : ''}">${esc(r.tag)}</span>${other.length ? ` <span class="sm">${esc(other.join('、'))}</span>` : ''}<br><span class="sm mute">${esc(r.path || '路徑待確認')}</span>`}</div>${ed ? btn('delAsset', '移除', 'xs bad', r.assetId) : r.path ? btn('copy', '複製路徑', 'xs', r.path) : ''}</div></td>${sb.map((s, si) => cell(s, si, r)).join('')}</tr>`; }).join('')}</tbody></table></div>` : '<p class="mute">這支影片沒有素材資料。可按「編輯」新增。</p>'}${looseHtml}</section>`;
   },
   delivery(v, b) {
     const d = v.delivery, n = todo(v), p = b + 'delivery.', L = lk(v, 'delivery'), ed = editing();
     const val = k => tx(p + k + '.value', d[k].value, { empty: '工單沒寫，需要問發單方' });
-    const ops = k => { const f = d[k]; return ed ? '' : (f.source === 'brand_preset' && !S.ro && !L ? btn('confirm', '確認無誤', 'xs', k) : '') + (f.source === 'missing' && !S.ro && !L ? btn('edit', '填寫', 'xs') : '') + (f.value ? btn('copy', '複製', 'xs', f.value) : ''); };
+    const ops = k => { const f = d[k]; return ed ? '' : (f.source === 'brand_preset' && !S.ro && !L ? btn('confirm', '確認無誤', 'xs', k) : '') + (f.source === 'missing' && !S.ro && !L && !['dueDate', 'rating'].includes(k) ? btn('edit', '填寫', 'xs') : '') + (f.value ? btn('copy', '複製', 'xs', f.value) : ''); };
     const chip = k => `<span class="chip ${d[k].source}">${SRC[d[k].source]}</span>`;
+    const free = !S.ro && !L && !PRINT && !S.show; // 可以直接點選修改
+    const body = k => {
+      if (k === 'dueDate') {
+        const f = d[k], iso = parseDue(f.value);
+        if (!free) return `<div class="val">${esc(dueText(f.value) || '工單沒寫，需要問發單方')}</div>`;
+        return `<div class="val">${f.value && !iso ? `<p class="sm" style="color:var(--bad)">工單寫的是「${esc(f.value)}」，缺年份或格式不完整，還沒排進日曆。請點下面選完整日期。</p>` : ''}${dpHtml('dueInput', iso, { due: 1, view: iso || guessDue(f.value) })}${f.value ? '' : '<p class="sm mute">工單沒寫交期，留空會顯示「待確認」。</p>'}</div>`;
+      }
+      if (k === 'rating' && free) {
+        const [g0, rest0] = splitRating(d[k].value), custom = S.rc === S.row?.id + ':' + S.vi || g0 === '自訂', g = custom ? '自訂' : g0, text = custom ? d[k].value : rest0;
+        return `<div class="val rt">${dd('grade', g, [...GRADES.map(x => x[0]), '自訂'], { fixed: 1, grade: 1 })}<label class="fl"><span>${custom ? '自訂分級內容' : '顯示方式 / 補充說明'}</span><input class="in" data-rating="${esc(g)}" value="${esc(text)}" placeholder="${custom ? '輸入分級文字' : '例如：右下角常駐'}"></label></div>`;
+      }
+      return `<div class="val pre${k === 'specs' && ratios(d[k].value).length ? ' sm' : ''}">${val(k)}</div>`;
+    };
     const card = k => { const r = k === 'specs' ? ratios(d[k].value) : [];
-      return `<div class="${d[k].source}"><h3>${DL[k]}${chip(k)}</h3>${r.length && !ed ? `<div class="rat">${r.map(x => `<div><i style="width:${x[1] * .7}px;height:${x[2] * .7}px"></i>${x[0]}</div>`).join('')}</div>` : ''}<div class="val pre${k === 'specs' && r.length ? ' sm' : ''}">${val(k)}</div>${k === 'dueDate' && d[k].value && !parseDue(d[k].value) ? '<p class="sm" style="color:var(--bad)">這個寫法排不進日曆，請改成像 2026-12-13 的格式。</p>' : ''}<div class="b">${ops(k)}</div></div>`; };
+      return `<div class="${d[k].source}"><h3>${DL[k]}${chip(k)}</h3>${r.length && !ed ? `<div class="rat">${r.map(x => `<div><i style="width:${x[1] * .7}px;height:${x[2] * .7}px"></i>${x[0]}</div>`).join('')}</div>` : ''}${body(k)}<div class="b">${ops(k)}</div></div>`; };
     const N = Safe.FIELDS.length, grp = ['missing', 'brand_preset'].map(k => [k, SRC[k], n.filter(x => d[x].source === k)]).filter(x => x[2].length);
     const prog = `<div class="pg${n.length ? '' : ' ok'}"><div class="pt"><b>${n.length ? `<span class="num">${N - n.length} / ${N}</span> 項規格已明確` : '交付格式都確認好了'}</b>${n.length ? btn('ask', '複製詢問訊息', 'xs') : ''}</div><div class="pb"><i style="width:${(N - n.length) / N * 100}%"></i></div>${grp.map(g => `<p><span class="chip ${g[0]}">${g[1]}</span> ${g[2].map(k => DL[k]).join('、')}</p>`).join('')}</div>`;
-    const gift = ed ? tx(p + 'giftCodes', d.giftCodes.join('、'), { one: 1 }) : d.giftCodes.length ? d.giftCodes.map(c => btn('copy', esc(c), 'xs', c)).join(' ') : '<span class="mute">無</span>';
+    const gift = ed ? `<div class="gift">${tx(p + 'giftCodes', d.giftCodes.join('、'), { one: 1, ph: '例如：HARBOR88' })}</div>` : d.giftCodes.length ? d.giftCodes.map(c => btn('copy', esc(c), 'xs', c)).join(' ') : '<span class="mute">無</span>';
     return `<section class="page">${hd(v, 'delivery', '交付', '', tools(v, 'delivery'))}${prog}
       <hr><div class="dv">${['dueDate', 'rating', 'copyright', 'specs'].map(card).join('')}</div>
       <hr><div class="wrap"><table class="dt stk"><thead><tr><th style="width:130px">項目</th><th>內容</th><th style="width:170px">狀態</th><th style="width:190px"></th></tr></thead><tbody>${['logo', 'endcard', 'frame', 'resizeRule', 'cta', 'namingRule'].map(k => `<tr class="${d[k].source}"><td><b>${DL[k]}</b></td><td class="pre${d[k].value ? '' : ' off'}">${k === 'resizeRule' && !ed && d[k].value ? hlMode(d[k].value) + (/<mark/.test(hlMode(d[k].value)) ? '<div class="sm mute mkl"><mark class="mk full">滿版</mark> <mark class="mk frame">套框</mark> 文字中的版型已標色，兩種都有就是兩種都要做</div>' : '') : val(k)}</td><td>${chip(k)}</td><td><div class="b">${ops(k)}</div></td></tr>`).join('')}<tr><td><b>禮包碼</b></td><td colspan="3">${gift}</td></tr></tbody></table></div></section>`;
@@ -270,12 +296,24 @@ const P = {
   }
 };
 function boardTable(v, b) {
-  const ed = editing(), [r] = ratioOf(v);
+  const ed = editing();
   return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 0, ed ? btn('addShot', '新增一鏡', 'xs') : '')}
-    <div class="wrap st"><table class="bt stk"><thead><tr><th style="width:${ed ? 176 : 120}px">鏡號</th><th style="width:25%">畫面</th><th class="v">旁白</th><th class="s">字幕 / 字卡</th><th style="width:12%">音效 / BGM</th><th style="width:21%">素材</th></tr></thead><tbody>${v.storyboard.map((s, i) => { const p = b + `storyboard.${i}.`; return `<tr data-sort="${i}"><td style="--k:var(--k-${s.sourceKind})"><div class="nl">${ed ? grip(i) : ''}<button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button></div>${ed ?`<div class="ef">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}<span>${btn('moveShot', '↑', 'xs', i + ',-1')}${btn('moveShot', '↓', 'xs', i + ',1')}${btn('delShot', '刪除', 'xs bad', i)}</span></div>` : `${s.timecode ? tcV(s.timecode) : ''}<span class="sm">${esc(s.segment)}</span><br><span class="sm mute">${KIND[s.sourceKind]}</span>`}</td>
-      <td class="pre" data-img="${i}" data-l="畫面">${s.image ? `<img class="ti" style="aspect-ratio:${r.replace(':', '/')}" src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : ''}${tx(p + 'visual', s.visual)}${s.specialNote || ed ? `<div class="warn">${ed ? tx(p + 'specialNote', s.specialNote, { ph: '特別注意' }) : '注意：' + esc(s.specialNote)}</div>` : ''}</td>
-      ${['voiceoverText', 'subtitleText', 'audioCue'].map((k, j) => `<td class="pre ${j < 2 ? (s[k].trim() ? 'vs'[j] : 'off') : ''}" data-l="${['旁白', '字幕 / 字卡', '音效 / BGM'][j]}">${ed ? tx(p + k, s[k]) : esc(s[k].trim() || ['無旁白', '不上字', ''][j])}</td>`).join('')}
-      <td data-l="素材">${s.assets.map(a => `<div class="sm"><b class="num aid">${esc(a.assetId)}</b> ${esc(a.label || a.tag)}${a.timeRange ? ` <span class="num mute">${esc(a.timeRange)}</span>` : ''}</div>`).join('') || '<span class="mute sm">未指定</span>'}</td></tr>`; }).join('')}</tbody></table></div></section>`;
+    ${shotTable(v, b, 'board')}</section>`;
+}
+// 三處共用同一套版式：左欄只放拖拉把手、鏡號、時間；段落與素材類型放在第一個內容欄
+function shotTable(v, b, kind) {
+  const sum = kind === 'overview', full = kind !== 'sound', ed = !sum && editing() && !lk(v, 'board'), sort = !sum && canSort(v, kind), [r] = ratioOf(v);
+  const COLS = [['voiceoverText', '旁白', 'v', '無旁白'], ['subtitleText', '字幕 / 字卡', 's', '不上字'], ['audioCue', '音效 / BGM', '', '']];
+  const rows = v.storyboard.map((s, i) => {
+    const p = b + `storyboard.${i}.`;
+    const tags = ed ? `<div class="ef">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}</div>` : `<div class="tags">${s.segment ? `<span>${esc(s.segment)}</span>` : ''}<span style="background:var(--k-${s.sourceKind})">${KIND[s.sourceKind]}</span></div>`;
+    const id = `<td class="idc" style="--k:var(--k-${s.sourceKind})"><div class="nl">${sort ? grip(i) : ''}<button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button></div>${ed ? `<input class="in tcin num" data-path="${p}timecode" value="${esc(fmtTc(s.timecode))}" placeholder="00:00 - 00:03" aria-label="第 ${i + 1} 鏡時間"><div class="mv">${btn('moveShot', '↑', 'xs', i + ',-1')}${btn('moveShot', '↓', 'xs', i + ',1')}${btn('delShot', '刪除', 'xs bad', i)}</div>` : tc1(s.timecode)}</td>`;
+    const vis = full ? `<td class="pre" data-img="${i}" data-l="畫面">${tags}${s.image ? `<img class="ti" style="aspect-ratio:${r.replace(':', '/')}" src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : ''}${ed ? tx(p + 'visual', s.visual, { ph: '畫面內容' }) : esc(s.visual)}${s.specialNote || ed ? `<div class="warn">${ed ? tx(p + 'specialNote', s.specialNote, { ph: '特別注意' }) : '注意：' + esc(s.specialNote)}</div>` : ''}</td>` : '';
+    const cells = COLS.map(([k, label, c, none], j) => { const has = s[k].trim(); return `<td class="pre ${c ? (has ? c : 'off') : ''}" data-l="${label}">${!full && !j ? tags : ''}${ed ? tx(p + k, s[k]) : (kind === 'sound' && c && has && !PRINT ? `<button class="cp" data-act="copy" data-arg="${esc(has)}" title="複製這段" aria-label="複製第 ${i + 1} 鏡${label}">${svg(ICON.copy)}</button>` : '') + esc(has || none)}</td>`; }).join('');
+    const assets = full ? `<td data-l="本鏡素材">${s.assets.map(a => `<div class="sm"><b class="num aid">${esc(a.assetId)}</b> ${esc(a.label || a.tag)}${a.timeRange ? ` <span class="num mute">${esc(a.timeRange)}</span>` : ''}</div>`).join('') || '<span class="mute sm">未指定</span>'}</td>` : '';
+    return `<tr${sort ? ` data-sort="${i}"` : ''}>${id}${vis}${cells}${assets}</tr>`;
+  }).join('');
+  return `<div class="wrap st"><table class="bt stk${ed ? ' ed' : ''}"><thead><tr><th class="idc">鏡號</th>${full ? '<th style="width:23%">畫面</th>' : ''}<th class="v">旁白</th><th class="s">字幕 / 字卡</th><th style="width:${full ? 12 : 22}%">音效 / BGM</th>${full ? '<th style="width:19%">本鏡素材</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function ln(s) {
   return (!s.voiceoverText.trim() && !s.subtitleText.trim() ? '<div class="mute sm">無旁白，無字幕</div>' : (s.voiceoverText.trim() ? `<div class="ln v"><b>旁白</b><p class="pre">${esc(s.voiceoverText)}</p></div>` : '<div class="ln o"><b>旁白</b>無</div>')
@@ -314,7 +352,7 @@ async function showUsage() {
 function home() {
   const langs = Safe.LANGS.filter(x => S.list.some(r => proj(r).lang === x)); if (!langs.includes(S.lf)) S.lf = '';
   return `<section class="page"><header class="site"><img src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt=""><div><h1>影片工單翻譯蒟蒻</h1><p class="sm mute">把各種格式的影片工單轉成統一的分鏡頁，檔案只在你的瀏覽器裡處理。</p></div></header>
-    <div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">支援 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB）與備份 .json（上限 300 MB），可一次多個。檔案只在這台裝置處理，不會上傳。</span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}${btn('sampleFile', '下載範例檔')}</div></div>
+    <div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">支援 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB）與備份 .json（上限 300 MB），可一次多個。檔案只在這台裝置處理，不會上傳。靠關鍵字、時間碼和表格判讀，寫法差很多時請對照原檔。<button type="button" class="more3" data-act="about">怎麼判讀、圖片支援</button></span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}${btn('sampleFile', '下載範例檔')}</div></div>
     <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
     ${S.list.length ? libFilters() : ''}
     <div id="rows">${rowsHtml()}</div>
@@ -378,13 +416,17 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 const vDue = v => parseDue(v.delivery.dueDate.value);
 const getDoc = async id => { const d = await Store.doc(id); return d && Safe.syncDue(d); };
 const dueGroups = doc => { const g = new Map(); doc.videos.forEach((v, i) => { const d = vDue(v); if (d) (g.get(d) || g.set(d, []).get(d)).push(v.code || String(i + 1).padStart(2, '0')); }); return [...g].map(([date, codes]) => ({ date, codes })).sort((a, b) => a.date.localeCompare(b.date)); };
+function fixOldSample(doc) {
+  if (doc.meta.sourceFile !== '範例') return;
+  for (const v of doc.videos) if (v.code === 'DEMO-01' && !v.delivery.dueDate.value) v.delivery.dueDate = { ...SAMPLE.videos[0].delivery.dueDate, note: '' };
+}
 // 舊版存的工單列沒有逐支影片的交期，開啟時補算一次（只補 dues，不動更新時間）
 async function backfillDues() {
   let ch = false;
-  for (const r of [...S.list]) { if (r.dv === 3) continue; try { const doc = await getDoc(r.id); if (!doc) continue; const row = { ...rowOf(r.id, doc, r), at: r.at }; await Store.save(row, doc); S.list = S.list.map(x => x.id === r.id ? row : x); ch = true; } catch {} }
+  for (const r of [...S.list]) { if (r.dv === 4) continue; try { const doc = await getDoc(r.id); if (!doc) continue; fixOldSample(doc); const row = { ...rowOf(r.id, doc, r), at: r.at }; await Store.save(row, doc); S.list = S.list.map(x => x.id === r.id ? row : x); ch = true; } catch {} }
   if (ch) { render(true); tick(); }
 }
-const rowOf = (id, doc, old = {}) => ({ ...old, id, title: doc.meta.batchTitle, proj: doc.meta.project || '', lang: doc.meta.lang || '', game: doc.meta.gameName, n: doc.videos.length, vids: doc.videos.map(v => v.code + v.title).join(' '), due: doc.videos[0].delivery.dueDate.value, dues: dueGroups(doc), dv: 3, need: [...new Set(doc.videos.flatMap(todo))], todo: doc.videos.reduce((a, v) => a + todo(v).length, 0), at: Date.now() });
+const rowOf = (id, doc, old = {}) => ({ ...old, id, title: doc.meta.batchTitle, proj: doc.meta.project || '', lang: doc.meta.lang || '', game: doc.meta.gameName, n: doc.videos.length, vids: doc.videos.map(v => v.code + v.title).join(' '), due: doc.videos[0].delivery.dueDate.value, dues: dueGroups(doc), dv: 4, need: [...new Set(doc.videos.flatMap(todo))], todo: doc.videos.reduce((a, v) => a + todo(v).length, 0), at: Date.now() });
 let timer = 0;
 function dirty() { if (S.ro || !S.row || S.row.demo) return; clearTimeout(timer); timer = setTimeout(flush, 500); H.touched = true; clearTimeout(H.t); H.t = setTimeout(commit, 600); undoState(); }
 /* 復原與版本紀錄。圖片很大，快照裡只放代號 */
@@ -460,12 +502,22 @@ function summaryOf(name, doc) {
   if (blank) unsure.push(`${blank} 鏡沒有讀到畫面說明`);
   if (kind) unsure.push(`${kind} 鏡判斷不出素材類型`);
   if (guess) unsure.push(`${guess} 處素材對應是系統推測`);
-  return { name, title: nice(doc.meta.batchTitle), videos: doc.videos.length, shots: shots.length, got, total: doc.videos.length * Safe.FIELDS.length, need: [...need], unsure: [...unsure, ...doc.meta.warnings] };
+  const read = doc.videos.flatMap(v => [
+    ...v.storyboard.map((s, i) => `${doc.videos.length > 1 ? v.code + ' ' : ''}鏡 ${pad(i + 1)}｜${fmtTc(s.timecode) || '沒有時間'}｜${s.segment}｜畫面：${s.visual.slice(0, 24) || '無'}${s.voiceoverText ? '｜旁白：' + s.voiceoverText.slice(0, 16) : ''}${s.subtitleText ? '｜字幕：' + s.subtitleText.slice(0, 16) : ''}`),
+    ...Safe.FIELDS.filter(k => v.delivery[k].value).map(k => `${DL[k]} → ${v.delivery[k].value.slice(0, 40)}${v.delivery[k].source === 'brand_preset' ? '（自動帶入）' : ''}`)
+  ]);
+  return { read, unread: doc.meta.unparsed, name, title: nice(doc.meta.batchTitle), videos: doc.videos.length, shots: shots.length, got, total: doc.videos.length * Safe.FIELDS.length, need: [...need], unsure: [...unsure, ...doc.meta.warnings] };
 }
 const nextStep = why => /不支援/.test(why) ? '請改用 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md，或按「貼上文字」直接貼內容。' : /太大/.test(why) ? '請刪掉大圖或拆成幾個檔案再匯入。' : /貼上文字|另存/.test(why) ? '' : '請確認檔案能用原本的軟體打開，另存一份新檔再匯入；或按「貼上文字」直接貼內容。';
+function imgLine(m) {
+  if (!m) return '';
+  const skip = Object.entries(m.skipped), n = skip.reduce((a, x) => a + x[1], 0);
+  if (!m.got && !n) return '<p class="sm mute">圖片：這個檔案裡沒有抓到圖片。</p>';
+  return `<p class="sm">圖片：擷取到 ${m.got} 張，對應到分鏡 ${m.placed} 張，未對應 ${m.loose} 張${m.loose ? '（到「素材」章指派）' : ''}。${n ? `另有 ${n} 張沒有匯入：${esc(skip.map(x => x[0] + ' ' + x[1] + ' 張').join('、'))}。` : ''}</p>`;
+}
 function resultDlg(done, bad, extra) {
   dlg(`<h2>${bad.length ? (done.length ? '部分檔案匯入成功' : '匯入沒有成功') : '匯入完成'}</h2>
-    ${done.map(s => `<div class="res"><b>✓ ${esc(s.title)}</b><span class="sm mute">${esc(s.name)}</span><p>找到 ${s.videos} 支影片、${s.shots} 鏡；交付規格讀到 ${s.got} / ${s.total} 項。</p>${s.need.length ? `<p class="sm">待確認：${esc(s.need.join('、'))}</p>` : ''}${s.unsure.length ? `<ul class="sm">${s.unsure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`).join('')}
+    ${done.map(s => `<div class="res"><b>✓ ${esc(s.title)}</b><span class="sm mute">${esc(s.name)}</span><p>找到 ${s.videos} 支影片、${s.shots} 鏡；交付規格讀到 ${s.got} / ${s.total} 項。</p>${s.need.length ? `<p class="sm">待確認：${esc(s.need.join('、'))}</p>` : ''}${s.unsure.length ? `<ul class="sm">${s.unsure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${imgLine(s.imgs)}${s.unread?.length ? `<details><summary>有 ${s.unread.length} 行原文沒判讀到（也列在總覽，請核對）</summary><ul class="sm">${s.unread.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}<details><summary>看判讀結果（哪段被判成什麼）</summary><ul class="sm">${s.read.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`).join('')}
     ${bad.map(b => `<div class="res bad" role="alert"><b>✗ ${esc(b.name)}</b><p>原因：${esc(b.why)}</p>${nextStep(b.why) ? `<p class="sm">下一步：${nextStep(b.why)}</p>` : ''}<p class="sm mute">這個檔案沒有建立任何工單。</p></div>`).join('')}
     ${extra.length ? `<p class="sm">${esc(extra.join('；'))}</p>` : ''}${!done.length && !bad.length && !extra.length ? '<p>沒有可匯入的內容。</p>' : ''}`);
 }
@@ -504,10 +556,10 @@ async function importFiles(files) {
         else { last = await addDoc(j); ok++; done.push(summaryOf(f.name, last.doc)); }
       } else {
         const r = await Parser.parseInput({ bytes, fileName: f.name, brands: S.brands });
-        for (const s of r.doc.videos.flatMap(v => v.storyboard)) if (s.pic) try { s.image = await toJpeg(new Blob([s.pic.bytes], { type: s.pic.type })); } catch {}
         if (!r.doc.videos.some(v => v.storyboard.length)) throw new Error('沒有讀到可用的內容（檔案是空的，或格式無法辨識）');
+        const imgs = await Images.place(r.doc, await Images.collect(f.name, bytes), toJpeg);
         if (S.list.some(x => x.title === r.doc.meta.batchTitle)) extra.add('同名工單已存在，另存新的一份');
-        last = await addDoc(r.doc, true); ok++; done.push(summaryOf(f.name, last.doc));
+        last = await addDoc(r.doc, true); ok++; done.push({ ...summaryOf(f.name, last.doc), imgs });
       }
     }
     catch (e) { bad.push({ name: f.name, why: e.message }); }
@@ -527,6 +579,12 @@ function pick(accept, multi, fn) {
   fileIn.accept = accept; fileIn.multiple = multi; fileIn.value = '';
   fileIn.onchange = () => { const f = [...fileIn.files]; fileIn.value = ''; picked = 0; if (f.length) fn(f); };
   fileIn.click();
+}
+// 指派未對應圖片；原本那一鏡有圖就換回清單
+function assignImage(k, i) {
+  const v = V(), s = v.storyboard[i], x = v.extraImages[k]; if (!s || !x) return;
+  if (s.image) v.extraImages[k] = { image: s.image, from: `原本在第 ${i + 1} 鏡` }; else v.extraImages.splice(k, 1);
+  s.image = x.image; dirty(); render(true); toast(`已放到第 ${i + 1} 鏡`);
 }
 async function setImage(i, file) {
   if (lk(V(), 'board')) return toast('分鏡頁已鎖定，請先解除');
@@ -631,13 +689,36 @@ function remDlg(date) {
   dlg('<h2>新增提醒</h2><label class="fl"><span>提醒內容</span><input class="in" id="rt" placeholder="例如：確認尾卡素材"></label><div class="fg" style="grid-template-columns:1fr 1fr"><div class="fl" role="group" aria-label="日期"><span>日期</span>' + dpHtml('rd', date || todayS()) + '</div><div class="fl" role="group" aria-label="時間"><span>時間（選填）</span>' + tpHtml('rtm', '') + '</div></div><div class="fl" role="group" aria-label="關聯工單"><span>關聯工單（選填）</span>' + dd('ro', '', [['', '不關聯工單'], ...S.list.map(r => [r.id, shortName(r)])], { fixed: 1 }) + '</div><div class="fl" role="group" aria-label="大專案"><span>大專案（沒關聯工單時可自己選）</span>' + dd('rp', '', [['', '不指定'], ...[...tree(S.list).keys()].map(k => [k, k])], { fixed: 1 }) + '</div><div class="e">' + btn('remSave', '儲存', 'go') + '</div>');
 }
 const WK = ['日', '一', '二', '三', '四', '五', '六'];
-const dpHtml = (id, val) => { const [y, m] = (val || todayS()).split('-').map(Number); return '<div class="dp dd" data-y="' + y + '" data-m="' + m + '"><input type="hidden" id="' + id + '" value="' + esc(val || '') + '"><button type="button" class="in ddb" data-act="dpOpen" aria-haspopup="dialog" aria-expanded="false"><span>' + (val ? val.replace(/-/g, '/') : '選擇日期') + '</span>' + svg(ICON.cal) + '</button><div class="dpp" hidden></div></div>'; };
+const weekday = s => '（' + WK[new Date(s + 'T00:00').getDay()] + '）';
+const dpLabel = v => v.replace(/-/g, '/') + weekday(v);
+// 顯示用：完整日期附星期；缺年份的原字串照樣顯示並註明
+const dueText = t => { if (!t) return ''; const iso = parseDue(t); return iso ? iso + weekday(iso) : t + '（日期不完整）'; };
+// 只有「月/日」時，讓日曆直接開在下一個符合的月份
+function guessDue(t) { const m = String(t || '').match(/(\d{1,2})\s*[\/月.-]\s*(\d{1,2})/); if (!m || m[1] > 12 || m[2] > 31) return ''; const y = new Date().getFullYear(), s = y + '-' + pad(m[1]) + '-' + pad(m[2]); return s < todayS() ? y + 1 + s.slice(4) : s; }
+async function setDue(date) {
+  V().delivery.dueDate = { value: date, source: date ? 'confirmed' : 'missing', note: '' };
+  if (S.row) for (const key of [S.row.id, S.row.id + '|' + date]) { delete S.cfg.dueDone?.[key]; delete S.cfg.dueHide?.[key]; }
+  dirty(); render(true); await flush(); await saveRem(); render(true);
+  toast(date ? '交付日期已改為 ' + date : '已清除交付日期');
+}
+// 分級：把既有文字拆成「分級」＋「補充說明」，改選分級時說明保留
+const GRADES = [['普遍級', /^(普遍級|普級)/], ['保護級', /^(保護級|護\s*6?\s*級)/], ['輔導12歲級', /^(輔導?\s*級?\s*12\s*(\+|歲)?\s*級?|12\s*\+)/], ['輔導15歲級', /^(輔導?\s*級?\s*15\s*(\+|歲)?\s*級?|15\s*\+)/], ['限制級', /^(限制級|限\s*18\s*(\+|歲)?\s*級?)/], ['不適用', /^(不適用|不需要|無需|免標)/]];
+function splitRating(t) { const s = String(t || '').trim(); for (const [g, re] of GRADES) { const m = s.match(re); if (m) return [g, s.slice(m[0].length).replace(/^[\s，,、；;：:]+/, '')]; } return [s ? '自訂' : '', s]; }
+const joinRating = (g, rest) => g + (rest ? (!g || /^[（(]/.test(rest) ? '' : '，') + rest : '');
+function writeRating(value) { V().delivery.rating = { ...V().delivery.rating, value, source: value.trim() ? 'confirmed' : 'missing' }; dirty(); }
+function setGrade(g) {
+  const old = V().delivery.rating.value, [was, rest] = splitRating(old);
+  if (g === '自訂') S.rc = S.row?.id + ':' + S.vi;
+  else { const custom = S.rc === S.row?.id + ':' + S.vi || was === '自訂'; S.rc = ''; writeRating(joinRating(g, custom ? splitRating(old)[1] : rest)); }
+  render(true);
+}
+const dpHtml = (id, val, o = {}) => { const [y, m] = (val || o.view || todayS()).split('-').map(Number); return '<div class="dp dd" data-y="' + y + '" data-m="' + m + '"' + (o.due ? ' data-due="1"' : '') + '><input type="hidden" id="' + id + '" value="' + esc(val || '') + '"><button type="button" class="in ddb" data-act="dpOpen" aria-haspopup="dialog" aria-expanded="false"><span>' + (val ? dpLabel(val) : '選擇日期') + '</span>' + svg(ICON.cal) + '</button><div class="dpp" hidden></div></div>'; };
 function dpDraw(w) {
   const y = +w.dataset.y, m = +w.dataset.m, sel = w.querySelector('input').value, t = todayS(), start = new Date(y, m - 1, 1 - new Date(y, m - 1, 1).getDay());
   const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), s = ymd(d); return '<button type="button" class="dpc' + (d.getMonth() !== m - 1 ? ' out' : '') + (s === t ? ' today' : '') + (s === sel ? ' sel' : '') + '" data-act="dpPick" data-arg="' + s + '">' + d.getDate() + '</button>'; }).join('');
   w.querySelector('.dpp').innerHTML = '<div class="dph"><button type="button" class="round" data-act="dpGo" data-arg="-1" aria-label="上個月">' + ARROW[-1] + '</button><b class="num">' + y + ' 年 ' + m + ' 月</b><button type="button" class="round" data-act="dpGo" data-arg="1" aria-label="下個月">' + ARROW[1] + '</button></div><div class="dpg">' + WK.map(x => '<span class="cw">' + x + '</span>').join('') + cells + '</div><div class="dpf">' + btn('dpToday', '今天', 'xs') + btn('dpClear', '清除', 'xs') + '</div>';
 }
-function dpSet(t, v) { const w = t.closest('.dp'); w.querySelector('input').value = v; const [py, pm] = (v || todayS()).split('-').map(Number); w.dataset.y = py; w.dataset.m = pm; w.querySelector('.ddb span').textContent = v ? v.replace(/-/g, '/') : '選擇日期'; const p = w.querySelector('.dpp'); p.hidden = true; w.querySelector('.ddb').setAttribute('aria-expanded', false); }
+function dpSet(t, v) { const w = t.closest('.dp'); w.querySelector('input').value = v; const [py, pm] = (v || todayS()).split('-').map(Number); w.dataset.y = py; w.dataset.m = pm; w.querySelector('.ddb span').textContent = v ? dpLabel(v) : '選擇日期'; const p = w.querySelector('.dpp'); p.hidden = true; w.querySelector('.ddb').setAttribute('aria-expanded', false); if (w.dataset.due) setDue(v); }
 const tpHtml = (id, val) => { const [h, mi] = (val || '').split(':'); return '<div class="fg" style="grid-template-columns:1fr 1fr"><input type="hidden" id="' + id + '" value="' + esc(val || '') + '">' + dd(id + 'h', h || '', [['', '不指定'], ...Array.from({ length: 24 }, (_, i) => [pad(i), pad(i) + ' 時'])], { fixed: 1, tp: id }) + dd(id + 'm', mi || '00', Array.from({ length: 12 }, (_, i) => [pad(i * 5), pad(i * 5) + ' 分']), { fixed: 1, tp: id }) + '</div>'; };
 function tpSync(id) { const h = $('#' + id + 'h').value, m = $('#' + id + 'm').value; $('#' + id).value = h === '' ? '' : h + ':' + (m || '00'); }
 const saveRem = () => Promise.all([Store.set('rem', S.rem), Store.set('remcfg', S.cfg)]).catch(() => {});
@@ -773,11 +854,11 @@ const A = {
     await Store.del(a); await Store.set('ver:' + a, []); S.list = S.list.filter(x => x.id !== a); render();
   },
   copy,
-  copyAll(k) { const t = V().storyboard.filter(s => s[k].trim()).map(s => `${pad(s.index)} ${s.timecode}\n${s[k]}`).join('\n\n'); t ? copy(t) : toast('這支影片沒有這類文字'); },
+  copyAll(k) { const t = V().storyboard.filter(s => s[k].trim()).map(s => `${pad(s.index)} ${fmtTc(s.timecode)}\n${s[k]}`).join('\n\n'); t ? copy(t) : toast('這支影片沒有這類文字'); },
   ask() { const v = V(), d = v.delivery; copy(`【${v.code} ${v.title}】想確認交付格式：\n` + todo(v).map((k, i) => `${i + 1}. ${DL[k]}：${d[k].source === 'missing' ? '工單沒寫，請問要用哪個？' : '工單沒寫，是否沿用「' + Safe.text(d[k].value, S.words) + '」？'}`).join('\n')); },
   confirm(k) { V().delivery[k].source = 'confirmed'; dirty(); render(true); },
   addShot() { V().storyboard.push({ index: 0, segment: '新段落', timecode: '', sourceKind: 'tbd', visual: '', voiceoverText: '', subtitleText: '', audioCue: '', specialNote: '', aiPrompt: { firstFrame: '', img2vid: '' }, assets: [] }); rebuild(V()); dirty(); render(); $('.stage .page').scrollTop = 1e6; },
-  async delShot(a) { if (lk(V(), 'sound', 'assets')) return toast('旁白字幕或素材頁已鎖定，請先解除再刪除分鏡'); if (!await ask('刪除這一鏡？', `第 ${+a + 1} 鏡的內容會刪除，無法復原。`, '刪除')) return; V().storyboard.splice(+a, 1); rebuild(V()); S.page = 'board'; dirty(); render(); },
+  async delShot(a) { if (lk(V(), 'sound', 'assets')) return toast('旁白字幕或素材頁已鎖定，請先解除再刪除分鏡'); if (!await ask('刪除這一鏡？', `第 ${+a + 1} 鏡的內容會刪除，無法復原。`, '刪除')) return; V().storyboard.splice(+a, 1); rebuild(V()); if (isShot(S.page)) S.page = 'board'; dirty(); render(true); },
   moveShot(a) { const [i, d] = a.split(',').map(Number), sb = V().storyboard, j = i + d; if (!sb[j]) return; [sb[i], sb[j]] = [sb[j], sb[i]]; rebuild(V()); if (isShot(S.page)) S.page = 'shot:' + j; dirty(); render(); },
   noop() {},
   skip() { const p = $('.stage .page'); if (p) { p.tabIndex = -1; p.focus(); } },
@@ -803,9 +884,10 @@ const A = {
   rmAsset(a) { const [i, j] = a.split(','); V().storyboard[i].assets.splice(+j, 1); dirty(); render(true); },
   pickImg(a) { pick('image/png,image/jpeg,image/webp', false, f => setImage(+a, f[0])); },
   rmImg(a) { delete V().storyboard[a].image; dirty(); render(true); },
+  delExtra(k) { V().extraImages.splice(+k, 1); dirty(); render(true); },
   export: exportDlg, brands: brandsDlg, safety: safetyDlg,
   ddOpen(_, t) { const d = t.closest('.dd'), l = d.querySelector('.ddl'); l.hidden = !l.hidden; t.setAttribute('aria-expanded', !l.hidden); },
-  ddPick(a, t) { const lib = t.closest('.dd').querySelector('input').dataset.lib; if (lib) { S.f[lib] = a; render(true); return; } const d = t.closest('.dd'), v = d.querySelector('input'), nw = t.classList.contains('nw'), n = d.nextElementSibling?.matches('.np') && d.nextElementSibling; v.value = nw ? '__new' : a; if (v.dataset.tp) tpSync(v.dataset.tp); d.querySelector('.ddb span').textContent = t.textContent; d.querySelectorAll('li').forEach(x => x.setAttribute('aria-selected', x === t && !nw)); if (n) n.hidden = !nw; if (nw) n.focus(); else { if (v.dataset.path) v.dispatchEvent(new Event('input', { bubbles: true })); if (v.dataset.rr) { render(true); return; } } A.ddOpen('', d.querySelector('.ddb')); if (!nw) d.querySelector('.ddb').focus(); },
+  ddPick(a, t) { const { lib, grade, assign } = t.closest('.dd').querySelector('input').dataset; if (lib) { S.f[lib] = a; render(true); return; } if (grade) return setGrade(a); if (assign !== undefined) return assignImage(+assign, +a); const d = t.closest('.dd'), v = d.querySelector('input'), nw = t.classList.contains('nw'), n = d.nextElementSibling?.matches('.np') && d.nextElementSibling; v.value = nw ? '__new' : a; if (v.dataset.tp) tpSync(v.dataset.tp); d.querySelector('.ddb span').textContent = t.textContent; d.querySelectorAll('li').forEach(x => x.setAttribute('aria-selected', x === t && !nw)); if (n) n.hidden = !nw; if (nw) n.focus(); else { if (v.dataset.path) v.dispatchEvent(new Event('input', { bubbles: true })); if (v.dataset.rr) { render(true); return; } } A.ddOpen('', d.querySelector('.ddb')); if (!nw) d.querySelector('.ddb').focus(); },
   async cal() { await leave(); S.view = 'cal'; render(); },
   calGo(a) { if (a === 'today') { const n = new Date(); S.cm = { y: n.getFullYear(), m: n.getMonth() + 1 }; S.cd = todayS(); } else { const d = new Date(S.cm.y, S.cm.m - 1 + +a, 1); S.cm = { y: d.getFullYear(), m: d.getMonth() + 1 }; } render(true); },
   calPick(a) { S.cd = a; render(true); },
@@ -848,16 +930,18 @@ const A = {
   about() {
     const qa = [
       ['我的工單存在哪裡？', '只存在這台裝置、這個瀏覽器裡，沒有伺服器。換電腦或清除瀏覽資料就看不到，請定期在工單庫按「匯出全部工單」。'],
-      ['支援哪些檔案？', '.xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB），以及本工具匯出的 .json。舊版 .xls、.doc 請先另存成新格式。'],
+      ['支援哪些檔案？', '.xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB），以及本工具匯出的 .json（上限 300 MB）。舊版 .xls、.doc 請先另存成新格式。'],
+      ['它是怎麼讀懂工單的？', '用固定規則比對，不是 AI。先找「標題、長度、尺寸、交付日期（交期、截止日）、版權、CTA」這類關鍵字，再依時間碼、表格欄名和段落切成分鏡，把畫面、旁白、字幕對到各鏡。每個人寫法不同，差很多時可能切錯或漏掉：沒讀到的欄位會標「待確認」，對不上的原文列在總覽，請對照原檔，用「編輯」修正。'],
+      ['工單裡的圖片會匯入嗎？', '會盡量。Word、PowerPoint、Excel：抓檔案裡內嵌的 PNG、JPG、GIF、BMP、WebP。PDF：JPG 與一般點陣圖，特殊壓縮格式和很小的圖示不匯入。HTML：只有直接嵌在檔案裡的圖，外部連結抓不到。文字檔沒有圖片。EMF、WMF、TIFF 不支援。依圖旁邊的鏡號、時間或文字對到分鏡，對不上的放在「素材」章的「未對應圖片」。圖片會縮到長邊 1280 像素存在瀏覽器，每份工單最多 80 張。'],
       ['匯入後內容切得不對？', '用各頁右上角的「編輯」修改。改錯可以按「復原」，或到「版本紀錄」回到編輯前。'],
       ['「待確認」「自動帶入」是什麼？', '「待確認」是工單沒寫；「自動帶入」是用品牌預設補上的，請向發單方確認後按「確認無誤」。'],
-      ['掃描的 PDF 讀不到？', '掃描檔裡沒有文字。請打開原稿複製文字，改用「貼上文字」。'],
+      ['掃描的 PDF 讀不到？', '掃描檔整頁是圖片、沒有文字，本工具沒有文字辨識（OCR）。請打開原稿複製文字，改用「貼上文字」；圖片可以在單格檢視用 Ctrl+V 貼上。'],
       ['怎麼交給別人？', '按「匯出」：單檔 HTML 給對方直接看，CSV 給對方用 Excel 對照修改。預設會遮蔽路徑與 Email 等內容。']
     ];
-    const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '游標在分鏡的拖拉點點上時，調整順序'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
+    const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：側欄寬度可拖移調整；分鏡編號獨立一行，時間改為直式顯示；新手導覽會跟著步驟切換畫面。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：總覽加入分鏡與旁白時間表；時間統一顯示為單行 00:00 - 00:00；分鏡表與旁白表版式一致、可直接拖拉排序；交付日期用日曆選；分級標章改下拉選單；匯入時擷取工單裡的圖片（支援範圍見下方常見問題）；沒判讀到的原文會列出來；修正 00:00-00:03 這類時間碼、時間碼下一行的旁白與字幕、HTML 表格的判讀。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);
@@ -907,6 +991,7 @@ document.addEventListener('input', e => {
     if (k[0] === 'defaults') b.defaults[k[1]] = t.value; else b[k[0]] = k[0] === 'keywords' ? t.value.split(/[,，\n]+/).map(x => x.trim()).filter(Boolean) : k[0] === 'defaultCompliance' ? t.value.split('\n').filter(x => x.trim()) : t.value;
     Store.set('brands', S.brands);
   } else if (t.id === 'words') { S.words = t.value.split('\n').map(x => x.trim()).filter(Boolean); Store.set('words', S.words); }
+  else if (d.rating !== undefined) writeRating(d.rating === '自訂' ? t.value : joinRating(d.rating, t.value));
   else if (t.id === 'q') { S.q = t.value; $('#rows').innerHTML = rowsHtml(); }
 });
 document.addEventListener('change', e => {

@@ -1610,14 +1610,14 @@ function parseTextLinesToStoryboard(text) {
   let idx = 1, colMap = null;
   for (const line of lines) {
     // Match timecode line like "0-3s：..." or "00:00-00:03 ..." or "鏡1：..."
-    const tcM = line.match(/^(?:(?:鏡|分鏡|段落|Shot|Scene)?\s*(\d+)[：:.\s]+)?(\d+(?::\d+)?\s*[–\-~～]\s*\d+(?::\d+)?\s*(?:s|秒)?)[：:|\s]+(.+)$/i);
+    const tcM = line.match(/^(?:(?:(?:鏡|分鏡|段落|Shot|Scene)\s*(\d+)[：:.、\s]+)|(?:(\d+)(?:[.、)]\s*|\s+)))?(\d+(?::\d+)?\s*[–\-~～]\s*\d+(?::\d+)?\s*(?:s|秒)?)[：:|\s]+(.+)$/i);
     if (tcM && !colMap) {
-      const content = tcM[3].trim();
+      const content = tcM[4].trim(), no = tcM[1] || tcM[2];
       const paths = extractPathsFromText(content);
       shots.push({
         index: idx++,
-        segment: tcM[1] ? `分鏡 ${tcM[1]}` : `分鏡 ${idx - 1}`,
-        timecode: normalizeTimecode(tcM[2]),
+        segment: no ? `分鏡 ${no}` : `分鏡 ${idx - 1}`,
+        timecode: normalizeTimecode(tcM[3]),
         sourceKind: /尾卡/.test(content) ? 'endcard' : (/AI/i.test(content) ? 'ai' : 'gameplay'),
         visual: content,
         voiceoverText: (content.match(/(?:旁白|口播)[：:]\s*[「『]?([^」』｜|\n]+)[」』]?/) || [])[1] || '',
@@ -1627,6 +1627,13 @@ function parseTextLinesToStoryboard(text) {
         assets: paths.map(p => ({ role: 'primary', tag: inferAssetTag(p, '', 'primary'), label: shortenPathLabel(p), path: p, timeRange: '', note: '' })),
         specialNote: ''
       });
+      continue;
+    }
+
+    const more = !colMap && shots.length && line.match(/^(旁白|口播|口白|配音|台詞|字幕|字卡|音效|音樂|BGM|畫面)\s*[：:]\s*(.+)$/i);
+    if (more) {
+      const s = shots[shots.length - 1], k = /字幕|字卡/.test(more[1]) ? 'subtitleText' : /音|BGM/i.test(more[1]) && more[1] !== '配音' ? 'audioCue' : more[1] === '畫面' ? 'visual' : 'voiceoverText';
+      s[k] = [s[k], more[2].replace(/^[「『]|[」』]$/g, '')].filter(Boolean).join('\n');
       continue;
     }
 
@@ -1695,16 +1702,16 @@ function buildGenericDelivery(text, bDef) {
     return m ? m[1].trim() : '';
   };
   return {
-    specs: makeField(pick(/(?:影片規格|輸出尺寸|尺寸)[：:]\s*([^\n]+)/), bDef.specs),
+    specs: makeField(pick(/(?:影片規格|輸出規格|輸出尺寸|影片尺寸|畫面比例|尺寸)[：:]\s*([^\n]+)/), bDef.specs),
     resizeRule: makeField(pick(/(?:套框|Resize)[：:]\s*([^\n]+)/i), bDef.resizeRule),
-    rating: makeField(pick(/(?:分級標[識章]|分級)[：:]\s*([^\n]+)/), bDef.rating),
-    copyright: makeField(pick(/(?:CR|版權宣告|copyright)[：:]\s*([^\n]+)/i), bDef.copyright, bDef.copyrightMissingHint),
+    rating: makeField(pick(/(?:分級標[識章示]|遊戲分級|分級)[：:]\s*([^\n]+)/), bDef.rating),
+    copyright: makeField(pick(/(?:CR|版權宣告|版權聲明|版權標示|版權|copyright)[：:]\s*([^\n]+)/i), bDef.copyright, bDef.copyrightMissingHint),
     logo: makeField(pick(/LOGO[：:]\s*([^\n]+)/i), bDef.logo),
     endcard: makeField(pick(/尾卡[：:]\s*([^\n]+)/), bDef.endcard),
     frame: makeField(pick(/影片框[：:]\s*([^\n]+)/), bDef.frame),
-    cta: makeField(pick(/CTA[：:]\s*([^\n]+)/i), bDef.cta),
+    cta: makeField(pick(/(?:CTA|行動呼籲)[：:]\s*([^\n]+)/i), bDef.cta),
     giftCodes: extractGiftCodes(s),
-    dueDate: makeField(pick(/(?:交付日期|交期|Deadline)[：:]\s*([^\n]+)/i), '', '原始工單未填交付日期，請確認'),
+    dueDate: makeField(pick(/(?:交付日期|交付時間|交期|交件日期?|繳交日期?|截稿日期?|截止日期?|完成日期|到期日|Deadline|Due\s*date)[：:]\s*([^\n]+)/i), '', '原始工單未填交付日期，請確認'),
     namingRule: makeField('', bDef.namingRule)
   };
 }
@@ -2017,7 +2024,29 @@ async function parseInput({ bytes, text, fileName, brands, forced = 'auto' }) {
   else if (ext === '.html' || ext === '.htm') { const h = str(); doc = parseHtmlWorkOrder(h, fileName, brands, forced); }
   else if (['.txt', '.md', ''].includes(ext)) { const l = plainLines(str()), t = sceneTable(l); doc = t ? parseSceneScript(l, t, fileName, 'text', [], brands, forced) : parseFreeformText(str(), fileName, 'text', brands, forced); }
   else throw new Error('不支援 ' + ext + ' 檔');
+  doc.meta.unparsed = unread(doc, x ? x.rawText : ext === '.html' || ext === '.htm' ? Extract.stripHtml(str()) : str());
   return { doc };
+}
+// 原文裡有、但轉出來的工單任何欄位都找不到的行：保留下來給使用者核對，不默默丟掉
+const norm = t => String(t).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+const HEAD = /^(鏡號|鏡頭|秒數|時間碼?|畫面|旁白|口白|配音|字幕|字卡|音效|音樂|備註|段落|素材|說明|項目|內容)/;
+function unread(doc, raw) {
+  const all = [];
+  JSON.stringify(doc, (k, v) => { if (typeof v === 'string' && k !== 'image') all.push(v); return ['pic', 'summary', 'audioSubtitle'].includes(k) ? undefined : v; });
+  const hay = norm(all.join('\n')), out = [];
+  for (let line of String(raw || '').split(/\r?\n/)) {
+    line = line.trim().replace(/^R\d+:\s*/, '');
+    if (!line || /^(===|\[表格\]|\[備忘稿\])/.test(line)) continue;
+    const miss = line.split(/\t|\s\|\s|\|/).map(c => c.replace(/^\s*\[[A-Z]+\]\s*/, '').trim()).filter(c => {
+      if (c.length <= 8 && HEAD.test(c)) return false;
+      c = c.replace(/^(?:(?:鏡|分鏡|Shot|Scene)\s*\d+[：:.、\s]+)?\d+(?::\d+)?\s*[–\-~～]\s*\d+(?::\d+)?\s*(?:s|秒)?[：:\s]*/i, ''); // 時間碼另存欄位
+      const n = norm(c.replace(/^[^：:]{1,10}[：:]/, ''));
+      return n.length >= 4 && !hay.includes(n) && !hay.includes(norm(c));
+    });
+    if (miss.length) { const t = miss.join('｜').slice(0, 200); if (!out.includes(t)) out.push(t); }
+    if (out.length >= 80) break;
+  }
+  return out;
 }
 return { parseInput, applyBrand: applyBrandPresetToWorkOrder, buildAssets: buildAssetsSummaryFromStoryboard };
 })();

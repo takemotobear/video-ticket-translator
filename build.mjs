@@ -2,7 +2,7 @@
 import fs from 'fs'; import path from 'path'; import crypto from 'crypto';
 const dir = import.meta.dirname, read = f => fs.readFileSync(path.join(dir, 'src', f), 'utf8').replace(/\r\n/g, '\n');
 const icon = read('icon.svg').trim();
-const js = `const LOGO = ${JSON.stringify(icon)};\n` + ['extract.js', 'parser.js', 'safe.js', 'store.js', 'sample.js', 'app.js'].map(read).join('\n');
+const js = `const LOGO = ${JSON.stringify(icon)};\n` + ['extract.js', 'parser.js', 'images.js', 'safe.js', 'store.js', 'sample.js', 'app.js'].map(read).join('\n');
 if (/<\/script|<!--/i.test(js)) throw new Error('程式內不可出現 script 結尾標籤或 HTML 註解');
 const hash = crypto.createHash('sha256').update(js).digest('base64');
 // connect-src 'none'：瀏覽器層級禁止程式對外傳輸；script-src 只准這份程式執行

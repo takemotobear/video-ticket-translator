@@ -46,7 +46,7 @@ async function openZip(bytes) {
     const nl = dv.getUint16(o + 28, true), xl = dv.getUint16(o + 30, true), cl = dv.getUint16(o + 32, true), lo = dv.getUint32(o + 42, true);
     const name = td.decode(bytes.subarray(o + 46, o + 46 + nl));
     o += 46 + nl + xl + cl;
-    if (/\/media\/[^/]+\.(png|jpe?g|gif|bmp|webp)$/i.test(name)) media.set(name, { method, size, lo });
+    if (/\/media\/[^/]+\.\w+$/i.test(name)) media.set(name, { method, size, lo });
     if (!/\.(xml|rels)$/i.test(name) || lo + 30 > bytes.length) continue;
     const st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
     const raw = bytes.subarray(st, st + size);
@@ -55,7 +55,7 @@ async function openZip(bytes) {
     total += data.length;
     files.set(name, td.decode(data));
   }
-  return { names: () => [...files.keys()], getText: n => files.get(n) ?? null,
+  return { names: () => [...files.keys()], getText: n => files.get(n) ?? null, media: () => [...media.keys()],
     async getBytes(n) {
       const m = media.get(n); if (!m || m.lo + 30 > bytes.length) return null;
       const st = m.lo + 30 + dv.getUint16(m.lo + 26, true) + dv.getUint16(m.lo + 28, true), raw = bytes.subarray(st, st + m.size);
@@ -226,7 +226,7 @@ async function xlsx(buffer) {
       if (Object.keys(cells).length > 0) {
         // Convert Excel serial date when label indicates a date
         const aVal = cells.A || '';
-        if (/日期|交付|due|deadline/i.test(aVal) && cells.B && /^\d{5}(\.\d+)?$/.test(cells.B.trim())) {
+        if (/日期|交付|截止|交期|due|deadline/i.test(aVal) && cells.B && /^\d{5}(\.\d+)?$/.test(cells.B.trim())) {
           const converted = excelSerialToDate(cells.B.trim());
           if (converted) {
             cells.B = converted;
@@ -237,7 +237,7 @@ async function xlsx(buffer) {
       }
     }
 
-    sheets.push({ name, rows });
+    sheets.push({ name, rows, path: targetPath });
   }
 
   const rawText = sheets.map(s => {
@@ -587,6 +587,31 @@ async function pdf(bytes) {
   })([...objs.values()].map(o => o.d).filter(d => d?.['/Type'] === '/Catalog').pop()?.['/Pages']);
 
   const lines = [], pics = []; let bad = 0, chars = 0;
+  const images = [], imageSkips = {}, done = new Set();
+  const skipImg = why => { imageSkips[why] = (imageSkips[why] || 0) + 1; };
+  async function grab(o, p) {
+    if (done.has(o)) return; done.add(o); // 同一張圖每頁重複出現只算一次
+    const d = o.d, w = get(d['/Width']), h = get(d['/Height']);
+    if (get(d['/ImageMask']) || w < 48 || h < 48) return skipImg('小圖示或遮罩');
+    if (images.length >= 80) return skipImg('超過 80 張上限');
+    const fl = filters(d);
+    try {
+      if (fl[fl.length - 1] === '/DCTDecode' && fl.slice(0, -1).every(f => f === '/FlateDecode')) {
+        let b = bytes.slice(o.a, o.b); for (let i = 0; i < fl.length - 1; i++) b = await inflate(b, 'deflate', MAX_TOTAL - total);
+        return images.push({ ...p, bytes: b, type: 'image/jpeg' });
+      }
+      let cs = get(d['/ColorSpace']); if (Array.isArray(cs) && get(cs[0]) === '/ICCBased') cs = { 1: '/DeviceGray', 3: '/DeviceRGB' }[get(objs.get(cs[1]?.r)?.d?.['/N'])];
+      const n = cs === '/DeviceRGB' ? 3 : cs === '/DeviceGray' ? 1 : 0;
+      if (!n || get(d['/BitsPerComponent']) !== 8 || fl.some(f => f !== '/FlateDecode') || w * h > 25e6) return skipImg('特殊壓縮或色彩格式');
+      let b = await data(o); if (!b) return skipImg('特殊壓縮或色彩格式');
+      const parms = get([].concat(get(d['/DecodeParms']) || [])[0]) || {}, line = w * n;
+      if (get(parms['/Predictor']) >= 10) b = unpredict(b, line, n, h);
+      if (b.length < line * h) return skipImg('圖片資料不完整');
+      const rgba = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i++) { rgba[i * 4] = b[i * n]; rgba[i * 4 + 1] = b[i * n + (n > 1 ? 1 : 0)]; rgba[i * 4 + 2] = b[i * n + (n > 1 ? 2 : 0)]; rgba[i * 4 + 3] = 255; }
+      images.push({ ...p, imageData: new ImageData(rgba, w, h) });
+    } catch { skipImg('圖片解不開'); }
+  }
   for (const [pi, pg] of pages.entries()) {
     const items = [], shown = []; let steps = 0;
     const box = get(pg.d['/CropBox']) || get(pg.d['/MediaBox']) || [0, 0, 595, 842], H = get(box[3]), area = (get(box[2]) - get(box[0])) * (H - get(box[1]));
@@ -651,6 +676,7 @@ async function pdf(bytes) {
             else if (d['/Subtype'] === '/Image') {
               const k = g.clip || [-1e9, -1e9, 1e9, 1e9], M = g.m, x0 = Math.max(k[0], M[4] + Math.min(0, M[0]) + Math.min(0, M[2])), x1 = Math.min(k[2], M[4] + Math.max(0, M[0]) + Math.max(0, M[2])), y0 = Math.max(k[1], M[5] + Math.min(0, M[1]) + Math.min(0, M[3])), y1 = Math.min(k[3], M[5] + Math.max(0, M[1]) + Math.max(0, M[3]));
               const w = x1 - x0, h = y1 - y0, p = { page: pi, x: x0, y: H - y1, w, h };
+              await grab(o, p);
               if (w < 60 || h < 40 || w * h > area * .85) break;
               shown.push(p); const fl = filters(d);
               if (fl.length === 1 && fl[0] === '/DCTDecode' && pics.length < 60) pics.push({ ...p, bytes: bytes.slice(o.a, o.b), type: 'image/jpeg' });
@@ -687,7 +713,28 @@ async function pdf(bytes) {
   const rawText = lines.map(l => l.text).join('\n').trim();
   // 沒有文字層（掃描檔）或字型沒有對照表：寧可擋下，不要產生錯的分鏡
   if (rawText.length < 20 || bad > chars * .1) throw new Error('這份 PDF 的文字無法正確讀取（可能是掃描檔）。請打開 PDF 全選複製，改用「貼上文字」');
-  return { type: 'pdf', rawText, lines, pics, warning: 'PDF 沒有段落與表格標記，內容是依文字位置還原的，請對照原檔確認。' };
+  // 圖片旁的文字：同高度的那幾行，沒有就取正上方最近的一行
+  for (const p of images) {
+    const on = lines.filter(l => l.page === p.page), side = on.filter(l => l.y >= p.y - 6 && l.y <= p.y + p.h + 6), above = on.filter(l => l.y < p.y).slice(-1);
+    p.near = (side.length && side.length <= 3 ? side : above).map(l => l.text).join(' '); p.from = `PDF 第 ${p.page + 1} 頁`;
+  }
+  return { type: 'pdf', rawText, lines, pics, images, imageSkips, warning: 'PDF 沒有段落與表格標記，內容是依文字位置還原的，請對照原檔確認。' };
+}
+
+// PNG 預測器還原
+function unpredict(src, line, bpp, rows) {
+  const out = new Uint8Array(line * rows);
+  for (let y = 0, i = 0; y < rows && i < src.length; y++) {
+    const f = src[i++];
+    for (let x = 0; x < line; x++, i++) {
+      const o = y * line + x, a = x >= bpp ? out[o - bpp] : 0, b = y ? out[o - line] : 0, c = y && x >= bpp ? out[o - line - bpp] : 0;
+      let p = 0;
+      if (f === 1) p = a; else if (f === 2) p = b; else if (f === 3) p = (a + b) >> 1;
+      else if (f === 4) { const q = a + b - c, pa = Math.abs(q - a), pb = Math.abs(q - b), pc = Math.abs(q - c); p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      out[o] = (src[i] || 0) + p;
+    }
+  }
+  return out;
 }
 
 /**
@@ -700,6 +747,7 @@ function stripHtml(html) {
       .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
       .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
       .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/t[dh]>/gi, ' ')
       .replace(/<\/(?:p|div|li|tr|h[1-6])>/gi, '\n')
       .replace(/<[^>]+>/g, '')
   )
@@ -708,5 +756,5 @@ function stripHtml(html) {
     .trim();
 }
 
-return { xlsx, pptx, docx, pdf, stripHtml, decodeText };
+return { xlsx, pptx, docx, pdf, stripHtml, decodeText, openZip };
 })();
