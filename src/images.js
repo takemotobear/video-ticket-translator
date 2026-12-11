@@ -85,12 +85,15 @@ const grams = t => new Set((String(t).match(/[\u3040-\u30ff\u4e00-\u9fff]+/g) ||
 const wanted = s => (s.assets || []).filter(a => a.tag === '分鏡圖' && a.label).map(a => a.label.toLowerCase());
 const stem = n => String(n).toLowerCase().split(/[\\/]/).pop().replace(/\.(png|jpe?g|webp|gif|bmp)$/, '').trim();
 // 另外加進來的圖片檔：先比對工單寫的檔名；沒寫的話，檔名就是鏡號（02.jpg、鏡2.png、shot_02.png）也算
-function byName(shots, fileName, numbered = shots) {
+function byName(shots, fileName, numbered = shots, videos = []) {
   const name = stem(fileName), hit = shots.find(s => wanted(s).some(w => stem(w) === name));
   if (hit) return hit;
+  // 「匯出圖片包」多支影片時的檔名：V2_03.jpg＝第 2 支影片第 3 鏡
+  const vk = name.match(/^v0*(\d{1,3})[\s_\-]+(?:鏡|shot|sc)?0*(\d{1,3})$/);
+  if (vk) return videos[+vk[1] - 1]?.storyboard[+vk[2] - 1] || null;
+  // 檔名就是鏡號（02.jpg、鏡2.png）：照位置放；那一鏡工單另外指定了檔名也一樣（圖片包匯出就是這樣命名）
   const n = name.match(/^(?:鏡號|鏡頭|分鏡|鏡|shot|sc)?[\s_\-]*0*(\d{1,3})$/);
-  const s = n && numbered[+n[1] - 1];
-  return s && !wanted(s).length ? s : null; // 那一鏡指定了別的檔名就不猜
+  return (n && numbered[+n[1] - 1]) || null;
 }
 // 依旁邊文字找最像的一鏡：檔名 → 鏡號 → 時間碼 → 文字重疊；沒把握就回 null
 function match(shots, near) {

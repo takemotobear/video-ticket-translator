@@ -925,7 +925,9 @@ function parseSectionHtml(htmlText, fileName, brand) {
         const script = splitScript(get('script'));
         const assets = mergeSame(cells('mat').flatMap(c => sectionAssets(c.html, names, nextId))).filter(a => blankCell(a.label));
         // 「分鏡圖」欄只記檔名，圖片另外加
-        for (const n of get('img').split(/[、；;,，\n]/).map(blankCell).filter(x => x && !/^(無圖|沒有)$/.test(x))) assets.push({ ...picAsset(n), assetId: nextId() });
+        // <img src="01.jpg"> 也算：記下檔名，圖片之後拖進來照檔名配；data: 內嵌圖交給圖片擷取
+        const srcs = cells('img').flatMap(c => [...c.html.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map(m => m[1])).filter(x => !/^data:/i.test(x)).map(x => { try { x = decodeURIComponent(x); } catch {} return x.split(/[?#]/)[0].split(/[\\/]/).pop() || ''; });
+        for (const n of [...new Set([...get('img').split(/[、；;,，\n]/), ...srcs].map(blankCell))].filter(x => x && !/^(無圖|沒有)$/.test(x))) assets.push({ ...picAsset(n), assetId: nextId() });
         // 認不得的欄位帶著欄名放到特別注意，不丟掉
         const other = row.cells.map((c, i) => (!kinds[i] && oneLine(c.html) ? `${heads[i] || '其他'}：${oneLine(c.html)}` : '')).filter(Boolean);
         const tc = get('tc'), visual = [get('vis'), get('desc')].filter(Boolean).join('\n');
