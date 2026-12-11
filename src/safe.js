@@ -26,6 +26,10 @@ function doc(d) {
 }
 // 交期只存在各支影片；舊資料或解析結果只寫在整份工單時，補進沒填的影片
 function syncDue(d) {
+  // 沒判讀到的原文跟著子分頁走（整併、拆分才不會混在一起）；舊資料寫在整份工單時搬到第一支
+  const left = d.meta?.unparsed;
+  if (left?.length && d.videos[0]) d.videos[0].unparsed = [...(d.videos[0].unparsed || []), ...left];
+  if (d.meta) delete d.meta.unparsed;
   const due = d.meta?.dueDate;
   if (!due) return d;
   for (const v of d.videos) if (!v.delivery.dueDate?.value) v.delivery.dueDate = { value: due, source: 'workorder', note: '' };
@@ -49,6 +53,7 @@ function video(v, i) {
     localizeTitle: str(v.localizeTitle, 20), localizeCols: strs(v.localizeCols).slice(0, 2).map(x => x.slice(0, 20)),
     localizeTable: arr(v.localizeTable).map(r => ({ source: str(r?.source), target: str(r?.target), note: str(r?.note) })),
     specialRequirements: strs(v.specialRequirements),
+    unparsed: strs(v.unparsed).slice(0, 80),
     extraImages: arr(v.extraImages).slice(0, 80).filter(x => image(x?.image)).map(x => ({ image: x.image, from: str(x.from, 120) })),
     complianceAlerts: arr(v.complianceAlerts).map(x => ({ level: pick(x?.level, ['critical', 'warning', 'info'], 'info'), category: str(x?.category, 80), text: str(x?.text) })).filter(x => x.text),
     notes: strs(v.notes)
