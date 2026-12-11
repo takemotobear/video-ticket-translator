@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.1.0', UPDATED = '2026-12-11';
+const VERSION = '1.2.0', UPDATED = '2026-12-11';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -152,6 +152,7 @@ function pages(v) {
 }
 // 時間碼拆成起、訖兩段，窄欄位時各占一行
 const tcHtml = t => String(t).split(/\s*[–—~～〜-]\s*/).filter(Boolean).map((x, i) => `<span>${i ? '–' : ''}${esc(x)}</span>`).join('');
+const tcV = t => { const p = String(t).split(/\s*[–—~～〜-]\s*/).filter(Boolean); return `<span class="tcv num">${p.length === 2 && p.every(x => /\d/.test(x)) ? `<span>${esc(p[0])}</span><span aria-hidden="true">|</span><span>${esc(p[1])}</span>` : `<span>${esc(t)}</span>`}</span>`; };
 const grip = i => `<button type="button" class="grip" data-act="noop" data-grip="${i}" aria-label="調整第 ${i + 1} 鏡順序：拖拉，或按方向鍵" title="按住拖拉，或用方向鍵調整順序">${svg('<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="3"/>')}</button>`;
 function timeline(v) {
   const w = weights(v.storyboard), kinds = [...new Set(v.storyboard.map(s => s.sourceKind))];
@@ -199,7 +200,8 @@ const P = {
     const [r] = ratioOf(v), ar = `aspect-ratio:${r.replace(':', '/')}`, ed = editing();
     return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, ed ? btn('addShot', '新增一鏡', 'xs') + '<span class="sm mute">按住卡片左上角的點點拖拉，可調整順序</span>' : '')}
       <div class="grid${r === '16:9' ? '' : ' tall'}">${v.storyboard.map((s, i) => `<article class="card" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" data-img="${i}" data-sort="${i}" tabindex="0" aria-label="第 ${i + 1} 鏡 ${esc(s.segment)}，按 Enter 開啟">
-        <div class="th">${ed ? grip(i) : ''}<b class="num">${pad(i + 1)}</b><span>${esc(s.segment)}</span><span class="num">${esc(s.timecode)}</span></div>
+        <div class="th">${ed ? grip(i) : ''}<b class="num">${pad(i + 1)}</b></div>
+        <div class="tm">${s.timecode ? tcV(s.timecode) : ''}<span>${esc(s.segment)}</span></div>
         <div class="mid"><div class="thumb" style="${ar}">${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : `<span class="noimg">尚無分鏡圖</span><p class="pre">${esc(s.visual || '（沒有畫面說明）')}</p>`}</div>
         <div class="bd">${s.image ? `<p class="vis pre">${esc(s.visual)}</p>` : ''}${ln(s)}</div></div>
         <div class="ft"><span>${KIND[s.sourceKind]}</span><span>素材 ${esc(s.assets.map(a => a.assetId).join('、') || '未指定')}</span></div></article>`).join('')}</div></section>`;
@@ -208,7 +210,7 @@ const P = {
     const s = v.storyboard[i], p = b + `storyboard.${i}.`, ed = editing(), edA = ed && !lk(v, 'assets'), canPic = !S.ro && !S.show && !PRINT && !lk(v, 'board'), [r] = ratioOf(v);
     const blk = (c, label, key, none) => s[key].trim() || ed ? `<div class="blk ${c}"><span>${label}</span><div class="t pre">${tx(p + key, s[key])}</div></div>` : none ? `<div class="blk off"><span>${none}</span></div>` : '';
     return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, (ed ? btn('moveShot', '往前移', 'xs', i + ',-1') + btn('moveShot', '往後移', 'xs', i + ',1') + btn('delShot', '刪除這鏡', 'xs bad', i) : ''))}
-      <div class="cap"><b class="no num">第 ${i + 1} 鏡</b>${ed ? `<div class="fg g3">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '例如：0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}</div>` : `<h3>${esc(s.segment)}</h3>${s.timecode ? `<span class="num mute">${esc(s.timecode)}</span>` : ''}<span class="chip" style="background:var(--k-${s.sourceKind});color:var(--ink)">${KIND[s.sourceKind]}</span>`}</div>
+      <div class="cap"><div class="nl"><b class="no num">第 ${i + 1} 鏡</b></div>${ed ? `<div class="fg g3">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '例如：0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}</div>` : `${s.timecode ? tcV(s.timecode) : ''}<h3>${esc(s.segment)}</h3><span class="chip" style="background:var(--k-${s.sourceKind});color:var(--ink)">${KIND[s.sourceKind]}</span>`}</div>
       <div class="shot${r === '16:9' ? '' : ' tall'}" style="--r:${r.replace(':', '/')}"><div class="l">
         <div class="frame" style="--k:var(--k-${s.sourceKind});aspect-ratio:${r.replace(':', '/')}" data-img="${i}">${s.image ? '' : '<span class="noimg">尚無分鏡圖</span>'}${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : ed ? '' : `<div class="big pre">${esc(s.visual || '（沒有畫面說明）')}</div>`}${canPic ? `<div class="io">${s.image ? btn('rmImg', '移除圖片', 'xs', i) : ''}${btn('pickImg', s.image ? '換圖片' : '加參考圖', 'xs', i)}</div>` : ''}</div>
       </div><div class="r">
@@ -270,7 +272,7 @@ const P = {
 function boardTable(v, b) {
   const ed = editing(), [r] = ratioOf(v);
   return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 0, ed ? btn('addShot', '新增一鏡', 'xs') : '')}
-    <div class="wrap st"><table class="bt stk"><thead><tr><th style="width:${ed ? 176 : 120}px">鏡號</th><th style="width:25%">畫面</th><th class="v">旁白</th><th class="s">字幕 / 字卡</th><th style="width:12%">音效 / BGM</th><th style="width:21%">素材</th></tr></thead><tbody>${v.storyboard.map((s, i) => { const p = b + `storyboard.${i}.`; return `<tr data-sort="${i}"><td style="--k:var(--k-${s.sourceKind})">${ed ? grip(i) : ''}<button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button>${ed ?`<div class="ef">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}<span>${btn('moveShot', '↑', 'xs', i + ',-1')}${btn('moveShot', '↓', 'xs', i + ',1')}${btn('delShot', '刪除', 'xs bad', i)}</span></div>` : `${s.timecode ? `<b class="num tc">${tcHtml(s.timecode)}</b>` : '<br>'}<span class="sm">${esc(s.segment)}</span><br><span class="sm mute">${KIND[s.sourceKind]}</span>`}</td>
+    <div class="wrap st"><table class="bt stk"><thead><tr><th style="width:${ed ? 176 : 120}px">鏡號</th><th style="width:25%">畫面</th><th class="v">旁白</th><th class="s">字幕 / 字卡</th><th style="width:12%">音效 / BGM</th><th style="width:21%">素材</th></tr></thead><tbody>${v.storyboard.map((s, i) => { const p = b + `storyboard.${i}.`; return `<tr data-sort="${i}"><td style="--k:var(--k-${s.sourceKind})"><div class="nl">${ed ? grip(i) : ''}<button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button></div>${ed ?`<div class="ef">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('時間碼', tx(p + 'timecode', s.timecode, { one: 1, ph: '0–3s' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}<span>${btn('moveShot', '↑', 'xs', i + ',-1')}${btn('moveShot', '↓', 'xs', i + ',1')}${btn('delShot', '刪除', 'xs bad', i)}</span></div>` : `${s.timecode ? tcV(s.timecode) : ''}<span class="sm">${esc(s.segment)}</span><br><span class="sm mute">${KIND[s.sourceKind]}</span>`}</td>
       <td class="pre" data-img="${i}" data-l="畫面">${s.image ? `<img class="ti" style="aspect-ratio:${r.replace(':', '/')}" src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : ''}${tx(p + 'visual', s.visual)}${s.specialNote || ed ? `<div class="warn">${ed ? tx(p + 'specialNote', s.specialNote, { ph: '特別注意' }) : '注意：' + esc(s.specialNote)}</div>` : ''}</td>
       ${['voiceoverText', 'subtitleText', 'audioCue'].map((k, j) => `<td class="pre ${j < 2 ? (s[k].trim() ? 'vs'[j] : 'off') : ''}" data-l="${['旁白', '字幕 / 字卡', '音效 / BGM'][j]}">${ed ? tx(p + k, s[k]) : esc(s[k].trim() || ['無旁白', '不上字', ''][j])}</td>`).join('')}
       <td data-l="素材">${s.assets.map(a => `<div class="sm"><b class="num aid">${esc(a.assetId)}</b> ${esc(a.label || a.tag)}${a.timeRange ? ` <span class="num mute">${esc(a.timeRange)}</span>` : ''}</div>`).join('') || '<span class="mute sm">未指定</span>'}</td></tr>`; }).join('')}</tbody></table></div></section>`;
@@ -362,11 +364,11 @@ function render(keep) {
   app.innerHTML = `<a class="skip" href="#main" data-act="skip">跳到主要內容</a><aside class="rail"><div class="logo">${LOGO}影片工單翻譯蒟蒻</div>${S.ro ? '' : `<button class="imp" data-act="import">${svg(ICON.up)}匯入工單</button><button class="lib${S.view === 'home' ? ' on' : ''}"${S.view === 'home' ? ' aria-current="page"' : ''} data-act="home"><span>${svg(ICON.lib)}工單庫</span><span class="num">${S.list.length}</span></button><button class="lib cal${S.view === 'cal' ? ' on' : ''}"${S.view === 'cal' ? ' aria-current="page"' : ''} data-act="cal"><span>${svg(ICON.cal)}日曆與提醒</span><span class="num calbadge"${alerts().length ? '' : ' hidden'}>${alerts().length}</span></button>`}<button type="button" class="helpb" data-act="tourOpen" aria-label="開啟新手導覽" title="新手導覽">？</button>
     ${sideTree(inOrder)}
 <button type="button" class="about" data-act="about">說明與常見問題</button>
-<p class="priv">${svg(ICON.lock)}<span>${S.ro ? '這是離線單檔，內容都在本頁內，不會連到網路。' : '所有檔案只在這台電腦的瀏覽器內讀取與儲存，不會上傳到任何伺服器。'}</span></p></aside><main class="main" id="main" tabindex="-1">${main}</main>`;
+<p class="priv">${svg(ICON.lock)}<span>${S.ro ? '這是離線單檔，內容都在本頁內，不會連到網路。' : '所有檔案只在這台電腦的瀏覽器內讀取與儲存，不會上傳到任何伺服器。'}</span></p></aside><div class="split" role="separator" aria-orientation="vertical" aria-label="調整側欄寬度：左右方向鍵微調，Enter 或雙擊恢復預設" title="左右拖移調整側欄寬度，雙擊恢復預設" tabindex="0"></div><main class="main" id="main" tabindex="-1">${main}</main>`;
   if (keep && old) $('.stage .page').scrollTop = old;
   if (oldV && $('.ptree')) $('.ptree').scrollTop = oldV;
   const pk = S.view + (S.row?.id || '') + S.vi + S.page; if (pk !== S.pk) { S.pk = pk; $('.stage .page')?.classList.add('enter'); app.scrollTop = 0; }
-  center('.tabs'); center('.strip'); tourDraw(); showUsage();
+  center('.tabs'); center('.strip'); tourDraw(); showUsage(); splitAria();
   if (key) refocus(key);
 }
 
@@ -384,7 +386,7 @@ async function backfillDues() {
 }
 const rowOf = (id, doc, old = {}) => ({ ...old, id, title: doc.meta.batchTitle, proj: doc.meta.project || '', lang: doc.meta.lang || '', game: doc.meta.gameName, n: doc.videos.length, vids: doc.videos.map(v => v.code + v.title).join(' '), due: doc.videos[0].delivery.dueDate.value, dues: dueGroups(doc), dv: 3, need: [...new Set(doc.videos.flatMap(todo))], todo: doc.videos.reduce((a, v) => a + todo(v).length, 0), at: Date.now() });
 let timer = 0;
-function dirty() { if (S.ro || !S.row) return; clearTimeout(timer); timer = setTimeout(flush, 500); H.touched = true; clearTimeout(H.t); H.t = setTimeout(commit, 600); undoState(); }
+function dirty() { if (S.ro || !S.row || S.row.demo) return; clearTimeout(timer); timer = setTimeout(flush, 500); H.touched = true; clearTimeout(H.t); H.t = setTimeout(commit, 600); undoState(); }
 /* 復原與版本紀錄。圖片很大，快照裡只放代號 */
 const pics = new Map(), picIds = new Map();
 const pack = d => JSON.stringify(d, (k, v) => { if (k !== 'image' || typeof v !== 'string') return v; let id = picIds.get(v); if (!id) { id = '#img' + picIds.size; picIds.set(v, id); pics.set(id, v); } return id; });
@@ -667,13 +669,13 @@ function tick(first) {
 const T = { open: false, i: 0 };
 const TOUR = [
   { t: '歡迎使用', b: '帶你走一遍：匯入工單 → 看分鏡 → 確認交付 → 匯出。按「？」可隨時重看，按 ✕ 可關閉。' },
-  { t: '① 匯入工單', b: '按「匯入工單」，或直接把 Excel、PPT、Word、PDF、HTML 檔拖進來。檔案只在這台裝置處理，不會上傳。', sel: '.rail .imp', noRo: 1 },
-  { t: '② 工單庫與專案', b: '轉好的工單依「大專案 → 語系」整理在清單裡；在工單庫可改專案名稱、釘選或刪除。', sel: '.ptree', noRo: 1 },
-  { t: '③ 章節導覽', b: '上方 1–5 依序是總覽、分鏡、旁白字幕、素材、交付，照順序看就不會漏。也可按數字鍵快速切換。', sel: '.tabs', need: '開啟一份工單後會看到' },
-  { t: '④ 編輯與鎖定', b: '每頁右上角可編輯內容；確認好的頁面可以鎖定，避免誤改。', sel: '.page .tools', need: '開啟一份工單後會看到', noRo: 1 },
-  { t: '⑤ 匯出給外部', b: '「匯出」可下載單檔 HTML、PDF 或 JSON，預設會遮蔽路徑、Email 等敏感內容。', sel: '.top [data-act=export],.top [data-act=print]', need: '開啟一份工單後會看到' },
-  { t: '⑥ 日曆與提醒', b: '「日曆與提醒」會把每份工單的交期放上日曆，也能自己新增提醒；快到期的項目會在按鈕上顯示紅色數字。', sel: '.rail .cal', noRo: 1 },
-  { t: '⑦ 資料管理與備份', b: '在工單庫按「資料管理」，可設定固定遮蔽字詞、品牌預設，並下載完整備份。', sel: '[data-act=safety]', need: '回到工單庫畫面會看到', noRo: 1 }
+  { t: '① 匯入工單', b: '按「匯入工單」，或直接把 Excel、PPT、Word、PDF、HTML 檔拖進來。檔案只在這台裝置處理，不會上傳。', sel: '.rail .imp', go: 'home', noRo: 1 },
+  { t: '② 工單庫與專案', b: '轉好的工單依「大專案 → 語系」整理在清單裡；在工單庫可改專案名稱、釘選或刪除。', sel: '#rows', go: 'home', noRo: 1 },
+  { t: '③ 章節導覽', b: '上方 1–5 依序是總覽、分鏡、旁白字幕、素材、交付，照順序看就不會漏。也可按數字鍵快速切換。', sel: '.tabs', go: 'overview' },
+  { t: '④ 編輯與鎖定', b: '每頁右上角可編輯內容；確認好的頁面可以鎖定，避免誤改。', sel: '.page .tools', go: 'board', noRo: 1 },
+  { t: '⑤ 匯出給外部', b: '「匯出」可下載單檔 HTML、PDF 或 JSON，預設會遮蔽路徑、Email 等敏感內容。', sel: '.top [data-act=export],.top [data-act=print]', go: 'delivery' },
+  { t: '⑥ 日曆與提醒', b: '「日曆與提醒」會把每份工單的交期放上日曆，也能自己新增提醒；快到期的項目會在按鈕上顯示紅色數字。', sel: '.rail .cal', go: 'cal', noRo: 1 },
+  { t: '⑦ 資料管理與備份', b: '在工單庫按「資料管理」，可設定固定遮蔽字詞、品牌預設，並下載完整備份。', sel: '[data-act=safety]', go: 'home', noRo: 1 }
 ];
 const tsteps = () => TOUR.filter(x => !(S.ro && x.noRo));
 function tourDraw() {
@@ -682,7 +684,36 @@ function tourDraw() {
   h.hidden = T.open; p.hidden = !T.open; if (!T.open) return;
   const st = tsteps(), n = st.length; T.i = Math.min(T.i, n - 1); const x = st[T.i], el = x.sel && document.querySelector(x.sel);
   if (el) { el.classList.add('tour-hl'); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
-  p.innerHTML = `<h3><span>${x.t}</span><button type="button" class="x" data-act="tourClose" aria-label="關閉導覽" title="關閉導覽">✕</button></h3><p>${x.b}</p>${!el && x.need ? `<p class="sm mute">目前畫面看不到這個位置，${x.need}。</p>` : ''}<div class="dots" aria-hidden="true">${st.map((_, k) => `<i class="${k === T.i ? 'on' : ''}"></i>`).join('')}</div><div class="e"><button type="button" class="btn xs" data-act="tourGo" data-arg="-1"${T.i ? '' : ' disabled'}>上一步</button><span class="sm mute num">${T.i + 1} / ${n}</span>${T.i < n - 1 ? btn('tourGo', '下一步', 'xs go', 1) : btn('tourClose', '完成', 'xs go')}</div><button type="button" class="more3" data-act="about">說明與常見問題</button>`;
+  p.innerHTML = `<h3><span>${x.t}</span><button type="button" class="x" data-act="tourClose" aria-label="關閉導覽" title="關閉導覽">✕</button></h3><p>${x.b}</p>${S.row?.demo && S.view === 'order' ? '<p class="sm mute">這是導覽用的示範工單，不會存進工單庫。</p>' : ''}<div class="dots" aria-hidden="true">${st.map((_, k) => `<i class="${k === T.i ? 'on' : ''}"></i>`).join('')}</div><div class="e"><button type="button" class="btn xs" data-act="tourGo" data-arg="-1"${T.i ? '' : ' disabled'}>上一步</button><span class="sm mute num">${T.i + 1} / ${n}</span>${T.i < n - 1 ? btn('tourGo', '下一步', 'xs go', 1) : btn('tourClose', '完成', 'xs go')}</div><button type="button" class="more3" data-act="about">說明與常見問題</button>`;
+}
+
+// 導覽換步時一起換畫面。還沒開工單就用示範工單（demo：不存檔）
+const here = () => [S.view, S.view === 'order' ? S.row?.id : '', S.view === 'order' ? S.page : ''].join();
+async function tourNav() {
+  const to = tsteps()[T.i]?.go;
+  if (!to) return tourDraw();
+  await leave();
+  T.from ||= { view: S.view, row: S.row, doc: S.doc, vi: S.vi, page: S.page };
+  if (to === 'home' || to === 'cal') S.view = to;
+  else {
+    if (S.view !== 'order') {
+      const f = T.from;
+      if (f.view === 'order') Object.assign(S, { row: f.row, doc: f.doc, vi: f.vi });
+      else { const doc = Safe.doc(SAMPLE); doc.videos.forEach(rebuild); Object.assign(S, { row: { ...rowOf('tour-demo', doc), demo: true }, doc, vi: 0 }); }
+      S.view = 'order'; S.edit = false; S.page = to; histStart();
+    }
+    S.page = to;
+  }
+  render(); T.at = here();
+}
+// 結束導覽：回到開始前的畫面；中途自己跳去別處就留在原地
+function tourBack() {
+  const f = T.from, stay = here() !== T.at && !(S.view === 'order' && S.row?.demo);
+  T.from = null;
+  if (!f || stay) return tourDraw();
+  Object.assign(S, f); S.edit = false;
+  if (S.view === 'order') histStart();
+  render();
 }
 
 /* ---------- 動作 ---------- */
@@ -823,18 +854,18 @@ const A = {
       ['掃描的 PDF 讀不到？', '掃描檔裡沒有文字。請打開原稿複製文字，改用「貼上文字」。'],
       ['怎麼交給別人？', '按「匯出」：單檔 HTML 給對方直接看，CSV 給對方用 Excel 對照修改。預設會遮蔽路徑與 Email 等內容。']
     ];
-    const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '游標在分鏡的拖拉點點上時，調整順序'], ['Ctrl+V', '單格檢視貼上參考圖']];
+    const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '游標在分鏡的拖拉點點上時，調整順序'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：匯入進度與結果摘要、範例匯入檔、CSV 匯出、工單庫篩選與排序、復原與版本紀錄、窄版面調整。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：側欄寬度可拖移調整；分鏡編號獨立一行，時間改為直式顯示；新手導覽會跟著步驟切換畫面。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);
   },
   aboutTour() { A.close(); A.tourOpen(); },
-  tourOpen() { T.open = true; T.i = 0; tourDraw(); },
-  tourGo(a) { T.i = Math.max(0, T.i + +a); tourDraw(); },
-  tourClose() { T.open = false; Store.set('tour', 'done').catch(() => {}); tourDraw(); },
+  tourOpen() { T.open = true; T.i = 0; T.from = null; tourDraw(); },
+  tourGo(a) { T.i = Math.max(0, Math.min(tsteps().length - 1, T.i + +a)); return tourNav(); },
+  tourClose() { T.open = false; Store.set('tour', 'done').catch(() => {}); tourBack(); },
   close() { document.querySelector('dialog')?.close(); },
   xHtml() {
     const { doc, tag } = outDoc(), json = JSON.stringify(doc).replace(/</g, '\\u003c');
@@ -882,7 +913,7 @@ document.addEventListener('change', e => {
   if (e.target.dataset.opt) { const k = e.target.dataset.opt, v = e.target.value.trim(); if (v) { const l = S.opts[k] ||= []; if (!l.includes(v)) l.push(v); Store.set('opts', S.opts).catch(() => {}); } return; }
   if (e.target.id === 'jump' && e.target.value) return void A.open(e.target.value); if (e.target.matches('select[data-path]')) render(true); });
 document.addEventListener('keydown', e => {
-  if (document.querySelector('dialog') || S.view !== 'order' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,textarea,select')) return;
+  if (document.querySelector('dialog') || S.view !== 'order' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,textarea,select,.split')) return;
   const turn = S.show || isShot(S.page);
   if (turn && (e.key === 'ArrowRight' || e.key === 'PageDown')) { e.preventDefault(); A.step(1); }
   else if (turn && (e.key === 'ArrowLeft' || e.key === 'PageUp')) { e.preventDefault(); A.step(-1); }
@@ -901,6 +932,33 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 let tp;
 document.addEventListener('touchstart', e => { tp = e.touches.length === 1 && e.target.closest('.page') && !e.target.closest('.wrap,input,textarea,select') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
 document.addEventListener('touchend', e => { if (!tp || S.view !== 'order' || S.edit) return; const x = e.changedTouches[0].clientX - tp[0], y = e.changedTouches[0].clientY - tp[1]; if (Math.abs(x) > 70 && Math.abs(x) > 2 * Math.abs(y)) A.step(x < 0 ? 1 : -1); });
+// 側欄寬度：拖移分割線調整，記在 localStorage；上下限寫在 CSS（--rw），這裡讀實際寬度
+const RAIL = 'konjac-rail';
+const railW = () => parseFloat(getComputedStyle($('#app')).gridTemplateColumns);
+function splitAria() { const s = $('.split'); if (!s || !s.offsetParent) return; s.setAttribute('aria-valuemin', 220); s.setAttribute('aria-valuemax', Math.round(Math.min(480, Math.max(288, innerWidth - 880)))); s.setAttribute('aria-valuenow', Math.round(railW())); }
+function setRail(w) {
+  const a = $('#app'); if (w) a.style.setProperty('--rail', Math.round(w) + 'px'); else a.style.removeProperty('--rail');
+  splitAria();
+}
+function saveRail(reset) { try { if (reset) localStorage.removeItem(RAIL); else localStorage.setItem(RAIL, Math.round(railW())); } catch {} }
+try { const w = +localStorage.getItem(RAIL); if (w > 0) setRail(w); } catch {}
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const s = e.target.closest?.('.split'); if (!s || e.button) return;
+  e.preventDefault(); s.focus({ preventScroll: true }); s.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, w: railW(), moved: false }; document.body.classList.add('resizing');
+});
+document.addEventListener('pointermove', e => { if (drag) { drag.moved ||= e.clientX !== drag.x; if (drag.moved) setRail(drag.w + e.clientX - drag.x); } });
+const dragEnd = () => { if (!drag) return; if (drag.moved) { setRail(railW()); saveRail(); } drag = null; document.body.classList.remove('resizing'); };
+document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
+document.addEventListener('dblclick', e => { if (e.target.closest?.('.split')) { setRail(0); saveRail(true); } });
+document.addEventListener('keydown', e => {
+  if (!e.target.matches?.('.split')) return;
+  const d = { ArrowLeft: -16, ArrowRight: 16, Home: -999, End: 999 }[e.key];
+  if (d) { e.preventDefault(); setRail(Math.max(1, railW() + d)); setRail(railW()); saveRail(); }
+  else if (e.key === 'Enter') { e.preventDefault(); setRail(0); saveRail(true); }
+});
+addEventListener('resize', splitAria);
 // 分鏡拖拉排序：用 pointer 事件，滑鼠與觸控都能用
 let sort = null;
 const sortOver = () => {
