@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.7.0', UPDATED = '2026-12-11';
+const VERSION = '1.8.0', UPDATED = '2026-12-11';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -180,14 +180,16 @@ function shotNav(v, cur) {
   const last = v.storyboard.length - 1;
   return S.show || PRINT ? '' : `<nav class="shots" aria-label="鏡號">${turn(-1, cur < 1, '上一鏡')}<div class="strip">${v.storyboard.map((s, i) => `<button class="num ${i === cur ? 'on' : ''}" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}">${pad(i + 1)}</button>`).join('')}</div>${turn(1, cur >= last, '下一鏡')}</nav>`;
 }
-// 這行的內容大多已經出現在這支影片的其他欄位
+// 這行的每一段都能在其他欄位原樣找到，才標成「疑似重複」（標錯會讓人刪掉還沒處理的原文）
 function seenLines(v) {
-  const pairs = t => { const s = String(t).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, ''); return Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2)); };
+  const flat = t => String(t).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
   const all = [...(S.doc.meta.sharedNotes || [])];
-  JSON.stringify({ ...v, unparsed: [], extraImages: [] }, (k, x) => { if (typeof x === 'string' && k !== 'image') all.push(x); return x; });
-  const have = new Set(all.flatMap(pairs));
-  return (v.unparsed || []).map(t => { const p = pairs(t.replace(/^[^：:｜]{1,10}[：:]/, '')); return p.length >= 6 && p.filter(x => have.has(x)).length / p.length >= .85; });
+  // 摘要與旁白說明常是整段原文的複本，不能拿來當「已經填進欄位」的證據
+  JSON.stringify({ ...v, unparsed: [], extraImages: [], summary: '', audioSubtitle: {} }, (k, x) => { if (typeof x === 'string' && k !== 'image') all.push(x); return x; });
+  const have = all.map(flat);
+  return (v.unparsed || []).map(t => { const p = t.split('｜').map(c => flat(c.replace(/^[^：:]{1,10}[：:]/, ''))).filter(Boolean); return p.join('').length >= 4 && p.every(x => have.some(h => h.includes(x))); });
 }
+const unreadWhy = t => (/^[\[【]?\s*(旁白|口播|配音|字幕|字卡|音效|BGM|畫面)\s*[\]】：:]/i.test(t) ? '沒寫是哪一鏡' : /聯絡|電話|信箱|窗口|@/.test(t) ? '沒有對應的欄位' : '沒有鏡號、時間碼或認得的欄名');
 // 匯入時沒判讀到的原文：逐行忽略或加到備註，也能整批清除
 function unreadHtml(v) {
   const list = v.unparsed || []; if (!list.length) return '';
@@ -379,6 +381,7 @@ function home() {
   const langs = Safe.LANGS.filter(x => S.list.some(r => proj(r).lang === x)); if (!langs.includes(S.lf)) S.lf = '';
   return `<section class="page"><header class="site"><img src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt=""><div><h1>影片工單翻譯蒟蒻</h1><p class="sm mute">把各種格式的影片工單轉成統一的分鏡頁，檔案只在你的瀏覽器裡處理。</p></div></header>
     <div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">支援 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB）與備份 .json（上限 300 MB），可一次多個。檔案只在這台裝置處理，不會上傳。靠關鍵字、時間碼和表格判讀，寫法差很多時請對照原檔。<button type="button" class="more3" data-act="about">怎麼判讀、圖片支援</button></span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}${btn('sampleFile', '下載範例檔')}</div></div>
+    <div class="aip"><div><b>工單寫法很不一樣？先請 AI 整理再匯入</b><ol class="sm"><li>按「複製 AI 整理提示詞」，貼到 ChatGPT、Claude、Gemini 等 AI 工具，最後面接上你的原始工單。</li><li>把 AI 回覆的內容整段複製。</li><li>回到這裡按「貼上文字」貼上。</li></ol><p class="sm mute">交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。</p></div><div class="acts">${btn('aiPrompt', '複製 AI 整理提示詞', 'go')}${btn('aiFile', '下載 AI 整理範本')}</div></div>
     <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length > 1 ? btn('mergeDlg', '整併工單') : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
     ${S.list.length ? libFilters() : ''}
     <div id="rows">${rowsHtml()}</div>
@@ -580,7 +583,7 @@ function imgLine(m) {
 }
 function resultDlg(done, bad, extra) {
   dlg(`<h2>${bad.length ? (done.length ? '部分檔案匯入成功' : '匯入沒有成功') : '匯入完成'}</h2>
-    ${done.map(s => `<div class="res"><b>✓ ${esc(s.title)}</b><span class="sm mute">${esc(s.name)}</span><p>找到 ${s.videos} 支影片、${s.shots} 鏡；交付規格讀到 ${s.got} / ${s.total} 項。</p>${s.need.length ? `<p class="sm">待確認：${esc(s.need.join('、'))}</p>` : ''}${s.unsure.length ? `<ul class="sm">${s.unsure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${imgLine(s.imgs)}${s.unread?.length ? `<details><summary>有 ${s.unread.length} 行原文沒判讀到（也列在總覽，請核對）</summary><ul class="sm">${s.unread.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}<details><summary>看判讀結果（哪段被判成什麼）</summary><ul class="sm">${s.read.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`).join('')}
+    ${done.map(s => `<div class="res"><b>✓ ${esc(s.title)}</b><span class="sm mute">${esc(s.name)}</span><p>找到 ${s.videos} 支影片、${s.shots} 鏡；交付規格讀到 ${s.got} / ${s.total} 項。</p>${s.need.length ? `<p class="sm">待確認：${esc(s.need.join('、'))}</p>` : ''}${s.unsure.length ? `<ul class="sm">${s.unsure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${imgLine(s.imgs)}${s.unread?.length ? `<details><summary>有 ${s.unread.length} 行原文沒判讀到（也列在總覽，請核對）</summary><ul class="sm">${s.unread.map(x => `<li>${esc(x)} <span class="mute">— ${unreadWhy(x)}</span></li>`).join('')}</ul></details><p class="sm">沒讀到的很多？可以先請 AI 整理再匯入一次：${btn('aiPrompt', '複製 AI 整理提示詞', 'xs')}</p>` : ''}<details><summary>看判讀結果（哪段被判成什麼）</summary><ul class="sm">${s.read.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`).join('')}
     ${bad.map(b => `<div class="res bad" role="alert"><b>✗ ${esc(b.name)}</b><p>原因：${esc(b.why)}</p>${nextStep(b.why) ? `<p class="sm">下一步：${nextStep(b.why)}</p>` : ''}<p class="sm mute">這個檔案沒有建立任何工單。</p></div>`).join('')}
     ${extra.length ? `<p class="sm">${esc(extra.join('；'))}</p>` : ''}${!done.length && !bad.length && !extra.length ? '<p>沒有可匯入的內容。</p>' : ''}`);
 }
@@ -905,8 +908,10 @@ const A = {
   async open(id) { await leave(); const doc = await getDoc(id); doc ? show({ row: S.list.find(r => r.id === id), doc }) : toast('找不到這份工單'); },
   import() { document.querySelector('dialog')?.close(); pick('.xlsx,.html,.htm,.pptx,.docx,.pdf,.txt,.md,.json', true, importFiles); },
   async sample() { show(await addDoc(SAMPLE, true)); },
+  aiPrompt() { return copy(aiPrompt()); },
+  aiFile() { download('影片工單_AI整理範本.md', '\uFEFF' + aiTemplate(), 'text/markdown'); },
   sampleFile() { download('燈塔守望者的第一個夜班.txt', '\uFEFF' + sampleText(), 'text/plain'); },
-  paste() { dlg(`<h2>貼上文字工單</h2><input class="in" id="pt" placeholder="標題（可不填）"><textarea class="in" id="px" rows="10" style="field-sizing:fixed" placeholder="貼上 LINE、Slack、Notion、Google 文件的內容"></textarea><div class="e">${btn('pasteGo', '轉換', 'go')}</div>`); },
+  paste() { dlg(`<h2>貼上文字工單</h2><input class="in" id="pt" placeholder="標題（可不填）"><textarea class="in" id="px" rows="10" style="field-sizing:fixed" placeholder="貼上 LINE、Slack、Notion、Google 文件的內容，或 AI 整理好的結果"></textarea><p class="sm mute">寫法很亂？先${btn('aiPrompt', '複製 AI 整理提示詞', 'xs')}請 AI 整理，再把結果貼到上面。</p><div class="e">${btn('pasteGo', '轉換', 'go')}</div>`); },
   async pasteGo() {
     const text = $('#px').value.trim(); if (!text) return toast('請先貼上內容');
     const r = await Parser.parseInput({ text, fileName: ($('#pt').value.trim().replace(/[./\\]/g, ' ') || '貼上的工單') + '.txt', brands: S.brands });
@@ -1045,7 +1050,8 @@ const A = {
       ['支援哪些檔案？', '.xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB），以及本工具匯出的 .json（上限 300 MB）。舊版 .xls、.doc 請先另存成新格式。'],
       ['它是怎麼讀懂工單的？', '用固定規則比對，不是 AI。先找「標題、長度、尺寸、交付日期（交期、截止日）、版權、CTA」這類關鍵字，再依時間碼、表格欄名和段落切成分鏡，把畫面、旁白、字幕對到各鏡。每個人寫法不同，差很多時可能切錯或漏掉：沒讀到的欄位會標「待確認」，對不上的原文列在總覽，請對照原檔，用「編輯」修正。'],
       ['工單裡的圖片會匯入嗎？', '會盡量。Word、PowerPoint、Excel：抓檔案裡內嵌的 PNG、JPG、GIF、BMP、WebP。PDF：JPG 與一般點陣圖，特殊壓縮格式和很小的圖示不匯入。HTML：只有直接嵌在檔案裡的圖，外部連結抓不到。文字檔沒有圖片。EMF、WMF、TIFF 不支援。依圖旁邊的鏡號、時間或文字對到分鏡，對不上的放在「素材」章的「未對應圖片」。圖片會縮到長邊 1280 像素存在瀏覽器，每份工單最多 80 張。'],
-      ['匯入後內容切得不對？', '用各頁右上角的「編輯」修改。改錯可以按「復原」，或到「版本紀錄」回到編輯前。'],
+      ['可以用 AI 先整理工單嗎？', '可以。在匯入頁按「複製 AI 整理提示詞」（提示詞已內含工單範本和示範），貼到任一 AI 工具、後面接上原始工單，再把回覆用「貼上文字」匯入。也可以按「下載 AI 整理範本」把範本檔連同原始工單交給 AI。交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。'],
+      ['匯入後內容切得不對？', '寫法差太多時，用「可以用 AI 先整理工單嗎？」的方法再匯一次通常最快。小錯就用各頁右上角的「編輯」修改。改錯可以按「復原」，或到「版本紀錄」回到編輯前。'],
       ['「待確認」「自動帶入」是什麼？', '「待確認」是工單沒寫；「自動帶入」是用品牌預設補上的，請向發單方確認後按「確認無誤」。'],
       ['掃描的 PDF 讀不到？', '掃描檔整頁是圖片、沒有文字，本工具沒有文字辨識（OCR）。請打開原稿複製文字，改用「貼上文字」；圖片可以在單格檢視用 Ctrl+V 貼上。'],
       ['怎麼交給別人？', '按「匯出」：單檔 HTML 給對方直接看，CSV 給對方用 Excel 對照修改。預設會遮蔽路徑與 Email 等內容。']
@@ -1053,7 +1059,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);

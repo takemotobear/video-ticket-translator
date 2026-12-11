@@ -789,6 +789,8 @@ function parseHtmlWorkOrder(htmlText, fileName, brands, forcedBrandId) {
     return parseFullAiHtml(htmlText, fileName, brand);
   }
 
+  if (isSectionHtml(htmlText)) return parseSectionHtml(htmlText, fileName, brand);
+
   // Detect multi-video HTML style (h2 per video + h3 1. 內容大綱 / 2. 字幕 / 口播)
   if (/<h2\b[^>]*>[\s\S]*?<\/h2>/i.test(htmlText) && /<table\b/i.test(htmlText)) {
     return parseBatchBatchHtml(htmlText, fileName, brand);
@@ -796,6 +798,154 @@ function parseHtmlWorkOrder(htmlText, fileName, brands, forcedBrandId) {
 
   // Generic HTML fallback -> treat as structured text
   return parseFreeformText(plain, fileName, 'html', brands, forcedBrandId);
+}
+
+/* ---- 分章節的 HTML 工單：每支影片一個 <section>，裡面是資料欄（dl）加一到多張分鏡表 ---- */
+const tableKinds = t => (parseHtmlTable(t)[0]?.cells || []).map(c => colKind(c.text));
+const isBoardTable = t => { const k = tableKinds(t); return k.includes('tc') && (k.includes('vis') || k.includes('desc')) && k.some(x => ['script', 'vo', 'sub', 'snd'].includes(x)); };
+const isSectionHtml = h => /<section\b/i.test(h) && (h.match(/<table\b[\s\S]*?<\/table>/gi) || []).some(isBoardTable);
+// 去掉只有操作用途的東西（按鈕、目錄、開啟本機檔案的連結）
+const cleanHtml = h => h.replace(/<(script|style|nav|button)\b[\s\S]*?<\/\1>/gi, '').replace(/<a\b[^>]*href=["']file:[^>]*>\s*開啟[^<]*<\/a>/gi, '');
+// 供「沒判讀到」比對用的原文：每個儲存格、欄名、行內區塊各自分開
+const sectionRaw = h => stripHtml(cleanHtml(h).replace(/<(thead|h2|dt|th)\b[\s\S]*?<\/\1>/gi, '\n').replace(/<\/(?:td|th|dt|dd|summary|figcaption|code|a|b|span|h4)>/gi, '$&\t').replace(/<(?:code|div|ul|pre)\b/gi, '\n$&'));
+const oneLine = h => stripHtml(h).replace(/\s*\n\s*/g, ' ').trim();
+const textLines = h => stripHtml(h.replace(/<\/(?:b|span|code|a|summary|figcaption|h4|dt)>/gi, '$& ').replace(/<\/(?:td|th|dd|summary|figcaption|pre|ul|figure|table)>/gi, '$&\n')).split('\n').map(l => l.trim()).filter(Boolean);
+const dataBytes = uri => { const m = uri.match(/^data:(image\/(?:png|jpe?g|gif|bmp|webp));base64,([A-Za-z0-9+/=\s]+)$/i); if (!m) return null; try { return { type: m[1].toLowerCase(), bytes: Uint8Array.from(atob(m[2].replace(/\s/g, '')), c => c.charCodeAt(0)) }; } catch { return null; } };
+
+function sectionAssets(cellHtml, names, nextId) {
+  const blocks = cellHtml.split(/(?=<div\s+class=["']mat["'])/i).filter(b => oneLine(b));
+  return blocks.flatMap(b => {
+    if (!/^<div\s+class=["']mat["']/i.test(b)) return textLines(b).map(label => ({ assetId: nextId(), role: 'self_made', tag: '素材說明', label, path: '', timeRange: '', note: '' }));
+    const id = (b.match(/>\s*([A-Z]\d{2})\s*<\/a>/) || [])[1] || '';
+    const path = oneLine((b.match(/<code>([\s\S]*?)<\/code>/i) || [])[1] || '');
+    const timeRange = oneLine((b.match(/<b>([^<]*\d:\d{2}[^<]*)<\/b>/i) || [])[1] || '');
+    const note = oneLine(b.replace(/<code>[\s\S]*?<\/code>/gi, '').replace(/<b>[^<]*\d:\d{2}[^<]*<\/b>/i, '').replace(/<a\b[^>]*>\s*[A-Z]\d{2}\s*<\/a>/i, ''));
+    const label = [id, names[id] || (path ? shortenPathLabel(path) : '')].filter(Boolean).join(' ') || note || '素材';
+    return [{ assetId: id || nextId(), role: path ? 'primary' : 'reference', tag: path ? inferAssetTag(path, label, 'primary') : '素材說明', label, path, timeRange, note }];
+  });
+}
+
+// 同一鏡用同一個檔案好幾段時合成一筆，時間區間並列
+function mergeSame(list) {
+  const out = [];
+  for (const a of list) {
+    const o = a.path && out.find(x => x.path === a.path);
+    if (!o) { out.push(a); continue; }
+    o.timeRange = [o.timeRange, a.timeRange].filter(Boolean).join('、');
+    o.note = [o.note, a.note].filter(Boolean).join('；');
+  }
+  return out;
+}
+
+function parseSectionHtml(htmlText, fileName, brand) {
+  const bDef = (brand && brand.defaults) || {};
+  const html = cleanHtml(htmlText);
+  const title = oneLine((html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || '') || path.basename(fileName, path.extname(fileName));
+  const sections = (html.match(/<section\b[\s\S]*?<\/section>/gi) || []);
+  const names = {}; // 素材代號 → 名稱
+  for (const m of html.matchAll(/<details\b[^>]*id=["']([A-Z]\d{2})["'][^>]*>\s*<summary>([\s\S]*?)<\/summary>/gi))
+    names[m[1]] = oneLine(m[2].replace(/<span\b[\s\S]*?<\/span>/gi, ''));
+  const header = (html.match(/<header\b[\s\S]*?<\/header>/i) || [])[0];
+  const heading = s => oneLine(((s.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i) || [])[1] || '').replace(/<span\b[\s\S]*?<\/span>/gi, ''));
+  const hasBoard = s => (s.match(/<table\b[\s\S]*?<\/table>/gi) || []).some(isBoardTable);
+
+  // 不是影片的章節：共通規格、清單、指示。整理成共通備註，認得的欄名帶進交付規格
+  const sharedNotes = [], shared = {}, rules = [];
+  for (const sec of sections.filter(s => !hasBoard(s))) {
+    const name = heading(sec) || '共通說明';
+    let body = sec.replace(/<h2\b[^>]*>[\s\S]*?<\/h2>/i, '');
+    body = body.replace(/<table\b[^>]*class=["']spec["'][\s\S]*?<\/table>/gi, t => {
+      for (const row of parseHtmlTable(t)) {
+        if (row.cells.length < 2) continue;
+        const key = row.cells[0].text.replace(/^[★☆]?\s*\d*[.、]?\s*/, '').trim(), value = textLines(row.cells[1].html).join('\n');
+        if (/注意事項/.test(key)) for (const li of row.cells[1].html.match(/<li\b[\s\S]*?<\/li>/gi) || []) rules.push(oneLine(li));
+        const k = /尺寸/.test(key) ? 'specs' : /^CR|版權/.test(key) ? 'copyright' : /交件|交付日|交期|截止/.test(key) ? 'dueDate' : /^LOGO/i.test(key) ? 'logo' : /^尾卡/.test(key) ? 'endcard' : /分級/.test(key) ? 'rating' : /^CTA/i.test(key) ? 'cta' : '';
+        if (k) shared[k] ||= value;
+        sharedNotes.push(`${row.cells[0].text}：${value}`);
+      }
+      return '';
+    });
+    body = body.replace(/<table\b[\s\S]*?<\/table>/gi, t => {
+      for (const row of parseHtmlTable(t)) if (row.cells.some(c => c.tag === 'td')) sharedNotes.push(`${name}｜${row.cells.map(c => oneLine(c.html)).filter(Boolean).join('｜')}`);
+      return '';
+    });
+    const rest = textLines(body);
+    if (rest.length) sharedNotes.push(`${name}\n${rest.join('\n')}`);
+  }
+
+  if (header) sharedNotes.unshift(textLines(header.replace(/<\/h1>/i, '$&\n')).join('\n'));
+  let extraId = 0;
+  const nextId = () => 'X' + String(++extraId).padStart(2, '0');
+  const videos = sections.filter(hasBoard).map((sec, vi) => {
+    const rawHead = (sec.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i) || [])[1] || '';
+    const tags = [...rawHead.matchAll(/<span\b[^>]*>([\s\S]*?)<\/span>/gi)].map(m => oneLine(m[1])).filter(Boolean);
+    const head = heading(sec) || `影片 ${vi + 1}`;
+    const cm = head.match(/^([A-Za-z]{0,3}\d{1,3})(?=[\s｜|【\-:：])[\s｜|\-:：]*(.*)$/);
+    const info = {}, notes = tags.length ? ['狀態：' + tags.join('、')] : [], specialRequirements = [], storyboard = [];
+    let body = sec.replace(/^<section\b[^>]*>|<\/section>$/gi, '').replace(/<h2\b[^>]*>[\s\S]*?<\/h2>/i, '');
+    body = body.replace(/<dl\b[\s\S]*?<\/dl>/gi, dl => {
+      for (const m of dl.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)) info[oneLine(m[1])] = textLines(m[2].replace(/<br\s*\/?>/gi, '\n')).join('\n');
+      return '';
+    });
+    const take = re => { const k = Object.keys(info).find(x => re.test(x)); if (!k) return ''; const v = info[k]; delete info[k]; return v; };
+    const duration = take(/秒數|片長|長度/), specs = take(/輸出尺寸|影片規格|^尺寸/), naming = take(/檔名/), name = take(/工單名稱|影片名稱|標題/);
+    const due = take(/交件|交付日|交期|截止/);
+    for (const [k, v] of Object.entries(info)) notes.push(`${k}：${v}`);
+    if (name) notes.unshift('工單名稱：' + name);
+
+    let group = '';
+    for (const part of body.split(/(<h3\b[\s\S]*?<\/h3>|<table\b[\s\S]*?<\/table>|<div\s+class=["']todo["'][\s\S]*?<\/div>)/i)) {
+      if (/^<h3/i.test(part)) { group = oneLine(part); notes.push(group); continue; }
+      if (/^<div\s+class=["']todo["']/i.test(part)) { specialRequirements.push(...textLines(part)); continue; }
+      if (!/^<table/i.test(part)) { const t = textLines(part); if (t.length) notes.push(t.join('\n')); continue; }
+      if (!isBoardTable(part)) { for (const row of parseHtmlTable(part)) notes.push(row.cells.map(c => oneLine(c.html)).filter(Boolean).join('｜')); continue; }
+      const rows = parseHtmlTable(part), kinds = rows[0].cells.map(c => colKind(c.text)), heads = rows[0].cells.map(c => c.text);
+      for (const row of rows.slice(1)) {
+        const cells = k => row.cells.filter((c, i) => kinds[i] === k);
+        const get = k => cells(k).map(c => textLines(c.html).join('\n')).filter(t => t && !/^[（(]無字?[）)]$|^—$/.test(t)).join('\n');
+        const script = splitScript(get('script'));
+        const assets = mergeSame(cells('mat').flatMap(c => sectionAssets(c.html, names, nextId)));
+        // 認不得的欄位帶著欄名放到特別注意，不丟掉
+        const other = row.cells.map((c, i) => (!kinds[i] && oneLine(c.html) ? `${heads[i] || '其他'}：${oneLine(c.html)}` : '')).filter(Boolean);
+        const tc = get('tc'), visual = [get('vis'), get('desc')].filter(Boolean).join('\n');
+        const timed = tc.match(TIME_ANY) || tc.match(TIME_LEAD);
+        const img = cells('mat').concat(cells('vis')).map(c => (c.html.match(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/i) || [])[1]).find(Boolean);
+        const kindText = visual + get('note') + assets.map(a => a.label).join(' ');
+        storyboard.push({
+          index: storyboard.length + 1, segment: group || `分鏡 ${storyboard.length + 1}`, timecode: timed ? timeText(timed[1]) : tc,
+          sourceKind: /尾卡|LOGO/i.test(visual) ? 'endcard' : /(?<![A-Za-z])AI(?![A-Za-z])/.test(kindText) ? 'ai' : assets.some(a => a.path) ? 'gameplay' : 'tbd',
+          visual, voiceoverText: [get('vo'), script.vo].filter(Boolean).join('\n'), subtitleText: [get('sub'), script.sub].filter(Boolean).join('\n'),
+          audioCue: get('snd'), specialNote: [get('note'), script.zh, ...other].filter(Boolean).join('\n'),
+          aiPrompt: { firstFrame: '', img2vid: '' }, assets, ...(img && dataBytes(img) ? { pic: dataBytes(img) } : {})
+        });
+      }
+    }
+
+    const dueRaw = due || shared.dueDate || '', date = dueRaw.match(/(20\d\d)\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
+    const delivery = {
+      ...buildGenericDelivery('', bDef),
+      specs: makeField(specs || shared.specs, bDef.specs), namingRule: makeField(naming, bDef.namingRule),
+      rating: makeField(shared.rating, bDef.rating), copyright: makeField(shared.copyright, bDef.copyright, bDef.copyrightMissingHint),
+      logo: makeField(shared.logo, bDef.logo), endcard: makeField(shared.endcard, bDef.endcard), cta: makeField(shared.cta, bDef.cta),
+      dueDate: date ? makeField(`${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}`) : makeField('', '', dueRaw ? '工單寫：' + dueRaw : '原始工單未填交付日期，請確認')
+    };
+    const audioSubtitle = analyzeAudioSubtitle(/無口播|無旁白/.test(head) ? '無旁白' : '', storyboard, '');
+    return {
+      id: `v${vi + 1}`, code: cm ? cm[1] : `V${vi + 1}`, title: cm && cm[2] ? cm[2] : head, priority: /★/.test(head) ? '★ 頭部優先' : '一般',
+      productionType: inferProductionType(sec), duration: duration || '未標註', summary: name || head, audioSubtitle, storyboard,
+      assetsSummary: buildAssetsSummaryFromStoryboard(storyboard, []), delivery, localizeTable: [], specialRequirements,
+      complianceAlerts: rules.map(text => ({ level: 'warning', category: '注意事項', text })), notes
+    };
+  });
+
+  return {
+    schemaVersion: '1.0',
+    meta: {
+      batchTitle: title, sourceFile: fileName, sourceType: 'html', parserMode: 'rule', convertedAt: new Date().toISOString(), brandId: brand ? brand.id : 'unknown',
+      gameName: brand ? brand.displayName : '未標註', marketLanguage: brand ? brand.market : '繁體中文', campaign: '', dueDate: '', sharedNotes, warnings: []
+    },
+    videos
+  };
 }
 
 function parseHtmlTable(tableHtml) {
@@ -1604,87 +1754,182 @@ function parseDocxWorkOrder(extracted, fileName, brands, forcedBrandId) {
   return parseFreeformText(extracted.rawText, fileName, 'docx', brands, forcedBrandId);
 }
 
+/* ---- 一行一鏡的文字／表格判讀。原則：認不出來就留給「待確認」，不要塞到別的欄位 ---- */
+const CN_NUM = { 一: 1, 二: 2, 兩: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+function toNum(s) {
+  if (/^\d+$/.test(s)) return +s;
+  const m = String(s).match(/^([一二兩三四五六七八九])?(十)?([一二三四五六七八九])?$/);
+  if (!m || (!m[2] && m[1] && m[3])) return 0;
+  return m[2] ? (CN_NUM[m[1]] || 1) * 10 + (CN_NUM[m[3]] || 0) : CN_NUM[m[1] || m[3]] || 0;
+}
+// 鏡頭三、鏡3、分鏡 4、Shot 2、SC02、第三鏡
+const SHOT_NO = /^[\[【(（]?\s*(?:(?:分鏡|鏡頭|鏡號|鏡次|鏡|shot|scene|sc|cut)\s*[#＃.\-]?\s*(\d{1,3}|[一二兩三四五六七八九十]{1,3})|第\s*(\d{1,3}|[一二兩三四五六七八九十]{1,3})\s*個?(?:分鏡|鏡頭|鏡|幕|景|格))\s*[\]】)）]?(?=$|[\s:：.、|｜,，\-–—~～])/i;
+// 00:10-00:15、00:10–00:15、10-15s、10秒到15秒
+const TIME_ANY = /(?<![\d:.\-\/])(\d{1,2}:\d{2}(?:\.\d+)?\s*(?:[–—‒\-~～]|至|到)\s*\d{1,2}:\d{2}(?:\.\d+)?|\d{1,3}(?:\.\d+)?\s*(?:s|秒)?\s*(?:[–—‒\-~～]|至|到)\s*\d{1,3}(?:\.\d+)?\s*(?:s(?![a-z])|秒))(?![\d:\-\/])/i;
+// 寫在行首時，秒數可以不加單位（0-3：…）
+const TIME_LEAD = /^(?!20\d\d[\-\/])(\d+(?::\d+)?(?:\.\d+)?\s*(?:s|秒)?\s*(?:[–—‒\-~～]|至|到)\s*\d+(?::\d+)?(?:\.\d+)?\s*(?:s|秒)?)(?![\d:\-\/])/i;
+const timeText = t => normalizeTimecode(String(t).replace(/\s*(?:至|到|‒|—)\s*/, '–'));
+// 欄名 → 欄位
+function colKind(h) {
+  const c = String(h || '').replace(/[*\s]/g, '').replace(/[（(].*?[）)]/g, '');
+  if (!c || c.length > 16) return '';
+  if (/素材|原檔/.test(c)) return 'mat';
+  if (/^(成片)?(秒數|時間碼?|時間軸|時長)/.test(c)) return 'tc';
+  if (/^(鏡號|鏡頭|分鏡|鏡|編號|#|序號|段落)$/.test(c)) return 'seg';
+  if (/敘述|描述/.test(c)) return 'desc';
+  if (/^(畫面|內容)/.test(c)) return 'vis';
+  if (/^(旁白|口播|口白|台詞|配音|日文口播)/.test(c)) return /字幕/.test(c) ? 'script' : 'vo';
+  if (/^(字幕|字卡|上字)/.test(c)) return 'sub';
+  if (/^(音效|音樂|配樂|BGM)/i.test(c)) return 'snd';
+  if (/^(特別注意|注意事項|備註|剪輯處理)/.test(c)) return 'note';
+  return '';
+}
+const LABEL_KEY = t => (/^(字幕|字卡)/.test(t) ? 'sub' : /^(旁白|口播|口白|配音|台詞)/.test(t) ? 'vo' : /^(音效|音樂|配樂|BGM)/i.test(t) ? 'snd' : /^(特別注意|備註)/.test(t) ? 'note' : 'vis');
+const LABEL_WORD = '旁白|口播|口白|配音|台詞|字幕\\s*[\\/／]\\s*字卡|字幕|字卡|音效\\s*[\\/／]\\s*BGM|音效|音樂|配樂|BGM|畫面敘述|畫面內容|畫面|特別注意|備註';
+const unquote = t => t.trim().replace(/^[「『"]([\s\S]*)[」』"]$/, '$1').trim();
+// 「產品特寫，旁白：這是產品介紹」→ 畫面：產品特寫／旁白：這是產品介紹
+function splitLabels(text) {
+  const t = String(text || '').replace(new RegExp(`[\\[【]\\s*(${LABEL_WORD})\\s*[\\]】]\\s*[：:]?`, 'gi'), '$1：');
+  const re = new RegExp(`(^|[\\s，,。；;、｜|／/（(！!？?」』])(${LABEL_WORD})\\s*[：:]\\s*`, 'gi');
+  const hits = [...t.matchAll(re)], out = { plain: '', vis: '', vo: '', sub: '', snd: '', note: '' };
+  const tidy = s => s.replace(/^[\s，,；;、｜|：:\-–—]+|[\s，,；;、｜|（(／/]+$/g, '');
+  out.plain = tidy(hits.length ? t.slice(0, hits[0].index + hits[0][1].length) : t);
+  hits.forEach((h, i) => {
+    const end = i + 1 < hits.length ? hits[i + 1].index + hits[i + 1][1].length : t.length;
+    const k = LABEL_KEY(h[2]), v = unquote(tidy(t.slice(h.index + h[0].length, end)));
+    out[k] = [out[k], v].filter(Boolean).join('\n');
+  });
+  return out;
+}
+const blankCell = t => (/^(待確認|無|—|-|–|N\/?A)$/i.test(String(t || '').trim()) ? '' : String(t || '').trim());
+function makeShot(f, raw) {
+  const paths = extractPathsFromText(raw);
+  const assets = paths.map(p => ({ role: 'primary', tag: inferAssetTag(p, '', 'primary'), label: shortenPathLabel(p), path: p, timeRange: '', note: '' }));
+  // 「本鏡素材」欄寫的是名稱而不是路徑時也要留著
+  for (const name of String(f.mat || '').split(/[、；;\n]/).map(blankCell).filter(Boolean)) if (!paths.some(p => name.includes(p))) assets.push({ role: 'reference', tag: '素材說明', label: name, path: '', timeRange: '', note: '' });
+  return {
+    no: f.no || 0, segment: f.segment || '', timecode: f.timecode || '',
+    sourceKind: /尾卡/.test(raw) ? 'endcard' : (/(?<![A-Za-z])AI(?![A-Za-z])/i.test(raw) ? 'ai' : 'gameplay'),
+    visual: f.visual || '', voiceoverText: f.vo || '', subtitleText: f.sub || '', audioCue: f.snd || '',
+    aiPrompt: { firstFrame: '', img2vid: '' }, assets, specialNote: f.note || ''
+  };
+}
+
 function parseTextLinesToStoryboard(text) {
   const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const shots = [];
-  let idx = 1, colMap = null;
-  for (const line of lines) {
-    // Match timecode line like "0-3s：..." or "00:00-00:03 ..." or "鏡1：..."
-    const tcM = line.match(/^(?:(?:(?:鏡|分鏡|段落|Shot|Scene)\s*(\d+)[：:.、\s]+)|(?:(\d+)(?:[.、)]\s*|\s+)))?(\d+(?::\d+)?\s*[–\-~～]\s*\d+(?::\d+)?\s*(?:s|秒)?)[：:|\s]+(.+)$/i);
-    if (tcM && !colMap) {
-      const content = tcM[4].trim(), no = tcM[1] || tcM[2];
-      const paths = extractPathsFromText(content);
-      shots.push({
-        index: idx++,
-        segment: no ? `分鏡 ${no}` : `分鏡 ${idx - 1}`,
-        timecode: normalizeTimecode(tcM[3]),
-        sourceKind: /尾卡/.test(content) ? 'endcard' : (/AI/i.test(content) ? 'ai' : 'gameplay'),
-        visual: content,
-        voiceoverText: (content.match(/(?:旁白|口播)[：:]\s*[「『]?([^」』｜|\n]+)[」』]?/) || [])[1] || '',
-        subtitleText: (content.match(/(?:字幕|字卡)[：:]\s*[「『]?([^」』｜|\n]+)[」』]?/) || [])[1] || '',
-        audioCue: (content.match(/(?:音效|BGM)[：:]\s*([^｜|\n]+)/i) || [])[1] || '',
-        aiPrompt: { firstFrame: '', img2vid: '' },
-        assets: paths.map(p => ({ role: 'primary', tag: inferAssetTag(p, '', 'primary'), label: shortenPathLabel(p), path: p, timeRange: '', note: '' })),
-        specialNote: ''
-      });
+  let colMap = null;
+  for (const raw of lines) {
+    const line = raw.replace(/^(?:#{1,6}\s+|[-*•・]\s+)/, '').replace(/\*\*/g, '').trim();
+    if (/^[\s|｜:\-]+$/.test(line)) continue; // Markdown 表格分隔線
+    const piped = (line.match(/[|｜\t]/g) || []).length >= 2;
+    const cols = (piped ? line.replace(/^[|｜]|[|｜]$/g, '') : line).split(/\t|\s*[|｜]\s*/).map(c => c.trim());
+
+    // 表頭
+    if (piped) {
+      const kinds = cols.map(colKind);
+      if (kinds.filter(Boolean).length >= 2 && kinds.some(k => k === 'tc' || k === 'vis' || k === 'desc') && !cols.some(c => TIME_ANY.test(c))) { colMap = kinds; continue; }
+    }
+
+    // 有表頭的表格列
+    if (colMap && piped) {
+      const at = k => colMap.map((x, i) => (x === k ? blankCell(cols[i]) : '')).filter(Boolean).join('\n');
+      const seg = at('seg'), label = seg.match(SHOT_NO);
+      const no = label ? toNum(label[1] || label[2]) : /^0*\d{1,3}$/.test(seg) ? +seg : 0;
+      let tc = at('tc'), vis = at('vis'), desc = at('desc');
+      let time = (tc.match(TIME_ANY) || tc.match(TIME_LEAD) || [])[1];
+      if (!time) { // 時間寫錯欄時搬回時間
+        for (const t of [vis, desc, seg]) { const m = t.match(TIME_ANY); if (m) { time = m[1]; vis = vis.replace(m[0], '').trim(); desc = desc.replace(m[0], '').trim(); break; } }
+      }
+      const a = splitLabels(vis), b = splitLabels(desc), script = splitScript(at('script'));
+      const join = (...x) => [...new Set(x.filter(Boolean))].join('\n');
+      const visual = join(a.plain, a.vis, b.plain, b.vis);
+      if (!visual && !time && !at('vo') && !at('sub') && !at('script')) continue;
+      shots.push(makeShot({
+        no, segment: no ? `分鏡 ${no}` : seg, timecode: time ? timeText(time) : '', visual,
+        vo: join(at('vo'), script.vo, a.vo, b.vo), sub: join(at('sub'), script.sub, a.sub, b.sub), snd: join(at('snd'), a.snd, b.snd),
+        note: join(at('note'), a.note, b.note, script.zh), mat: at('mat')
+      }, line));
       continue;
     }
 
-    const more = !colMap && shots.length && line.match(/^(旁白|口播|口白|配音|台詞|字幕|字卡|音效|音樂|BGM|畫面)\s*[：:]\s*(.+)$/i);
-    if (more) {
-      const s = shots[shots.length - 1], k = /字幕|字卡/.test(more[1]) ? 'subtitleText' : /音|BGM/i.test(more[1]) && more[1] !== '配音' ? 'audioCue' : more[1] === '畫面' ? 'visual' : 'voiceoverText';
-      s[k] = [s[k], more[2].replace(/^[「『]|[」』]$/g, '')].filter(Boolean).join('\n');
+    // 「鏡頭三 …」「00:00-00:03 …」「1. 0-3s …」開頭的行
+    const label = line.match(SHOT_NO);
+    let rest = label ? line.slice(label[0].length) : line, no = label ? toNum(label[1] || label[2]) : 0, time = '';
+    if (!label) {
+      const n = rest.match(/^(\d{1,3})(?:[.、)]\s*|\s+)(?=\d)/);
+      if (n && TIME_LEAD.test(rest.slice(n[0].length))) { no = +n[1]; rest = rest.slice(n[0].length); }
+      const t = rest.replace(/^[\[(（【]\s*/, '').match(TIME_LEAD);
+      if (t) { time = t[1]; rest = rest.replace(/^[\[(（【]\s*/, '').slice(t[0].length).replace(/^\s*[\])）】]/, ''); }
+    }
+    // 編號開頭的表格列（沒有表頭）：1 | 畫面 | 字幕
+    const numbered = !label && !time && piped && /^0*\d{1,3}$/.test(cols[0]) && cols.length >= 3;
+    if (numbered) { no = +cols[0]; rest = cols.slice(1).join(' | '); }
+    // 時間不在行首的表格列：段落 | 00:10-00:15 | 畫面
+    const midTime = !label && !time && piped && cols.some(c => TIME_ANY.test(c) && c.replace(TIME_ANY, '').trim().length < 3);
+
+    if (label || time || numbered || midTime) {
+      if (!time) { const m = rest.match(TIME_ANY); if (m) { time = m[1]; rest = rest.replace(m[0], ' '); } }
+      const parts = rest.split(/\t|\s*[|｜]\s*/).map(c => c.replace(/^[\s：:.、,，\-–—()（）\[\]【】]+(?=\S)/, '').trim()).filter(c => c && !/^[\s：:.、,，()（）\[\]【】]+$/.test(c));
+      const found = parts.map(splitLabels), get = k => found.map(x => x[k]).filter(Boolean).join('\n');
+      let plain = found.map(x => x.plain).filter(Boolean), segment = no ? `分鏡 ${no}` : '';
+      if (midTime && plain.length > 1 && plain[0].length <= 8) segment = plain.shift();
+      // 沒表頭的直線分隔列，依慣例是「時間｜畫面｜字幕」
+      const guessSub = piped && !found.some(x => x.vo || x.sub) && plain.length > 1;
+      const visual = [piped ? plain[0] : plain.join(' '), get('vis')].filter(Boolean).join('\n');
+      shots.push(makeShot({
+        no, segment, timecode: time ? timeText(time) : '', visual, vo: get('vo'), sub: guessSub ? plain[1] : get('sub'), snd: get('snd'),
+        note: [get('note'), ...(piped ? plain.slice(guessSub ? 2 : 1) : [])].filter(Boolean).join('\n')
+      }, line));
       continue;
     }
 
-    // Pipe-separated line (pasted table)
-    if ((line.match(/[|\t]/g) || []).length >= 2) {
-      const cols = line.split(/\t|\s*\|\s*/).map(c => c.trim());
-      const hk = cols.map(c => /^(?:鏡號|鏡頭|分鏡|鏡|編號|#|序號|段落)$/.test(c) ? 'seg' : /^(?:秒數|時間碼?|時間軸|時長)$/.test(c) ? 'tc' : /^(?:畫面|內容)/.test(c) ? 'vis' : /^(?:旁白|口播|口白|台詞)/.test(c) ? 'vo' : /^(?:字幕|字卡)/.test(c) ? 'sub' : /^(?:音效|音樂|BGM)/i.test(c) ? 'snd' : '');
-      if (hk.filter(Boolean).length >= 2 && !cols.some(c => /^\d+\s*[–\-~～]\s*\d+/.test(c))) { colMap = hk; continue; }
-      if (/^秒數|^段落|^時間/.test(cols[0])) continue;
-      const at = k => { const i = colMap ? colMap.indexOf(k) : -1; return i < 0 ? '' : cols[i] || ''; };
-      const tcRaw = colMap ? at('tc') : cols[0];
-      const paths = extractPathsFromText(line);
-      shots.push({
-        index: idx++,
-        segment: (colMap ? at('seg') : cols[0]) || `分鏡 ${idx - 1}`,
-        timecode: /\d+\s*[–\-~～]\s*\d+/.test(tcRaw) ? normalizeTimecode(tcRaw) : '',
-        sourceKind: /尾卡/.test(line) ? 'endcard' : (/AI/i.test(line) ? 'ai' : 'gameplay'),
-        visual: (colMap ? at('vis') : cols[1]) || '',
-        voiceoverText: colMap ? at('vo') : '',
-        subtitleText: (colMap ? at('sub') : cols[2]) || '',
-        audioCue: colMap ? at('snd') : '',
-        aiPrompt: { firstFrame: '', img2vid: '' },
-        assets: paths.map(p => ({ role: 'primary', tag: inferAssetTag(p, '', 'primary'), label: shortenPathLabel(p), path: p, timeRange: '', note: '' })),
-        specialNote: ''
-      });
+    // 接在某一鏡下面的「旁白：…」「[字幕] …」「時間：…」
+    if (!colMap && shots.length && !piped) {
+      const s = shots[shots.length - 1], when = line.match(/^(?:時間碼?|秒數)\s*[：:]\s*(.+)$/);
+      if (when && !s.timecode && TIME_LEAD.test(when[1])) { s.timecode = timeText(when[1].match(TIME_LEAD)[1]); continue; }
+      const more = splitLabels(line);
+      if (!more.plain && (more.vis || more.vo || more.sub || more.snd || more.note)) {
+        for (const [from, to] of [['vis', 'visual'], ['vo', 'voiceoverText'], ['sub', 'subtitleText'], ['snd', 'audioCue'], ['note', 'specialNote']]) if (more[from]) s[to] = [s[to], more[from]].filter(Boolean).join('\n');
+      }
     }
   }
 
   if (!shots.length && lines.length) {
-    // Fallback: group non-empty text into readable paragraph blocks so user never gets empty view
+    // 完全認不出分鏡時整段保留，讓使用者看得到內容
     const chunkSize = Math.max(1, Math.ceil(lines.length / Math.min(lines.length, 6)));
     for (let i = 0; i < lines.length; i += chunkSize) {
       const chunk = lines.slice(i, i + chunkSize).join('\n');
-      const paths = extractPathsFromText(chunk);
-      shots.push({
-        index: idx++,
-        segment: `段落 ${idx - 1}`,
-        timecode: '',
-        sourceKind: 'tbd',
-        visual: chunk,
-        voiceoverText: '',
-        subtitleText: '',
-        audioCue: '',
-        aiPrompt: { firstFrame: '', img2vid: '' },
-        assets: paths.map(p => ({ role: 'primary', tag: inferAssetTag(p, '', 'primary'), label: shortenPathLabel(p), path: p, timeRange: '', note: '' })),
-        specialNote: ''
-      });
+      shots.push({ ...makeShot({ segment: `段落 ${shots.length + 1}`, visual: chunk }, chunk), sourceKind: 'tbd' });
     }
   }
 
-  return shots;
+  return orderShots(shots);
+}
+
+// 每一鏡都有鏡號且不重複時，照鏡號排；跳號的位置放空白鏡，鏡序才不會跑掉
+function orderShots(shots) {
+  const nos = shots.map(s => s.no), top = Math.max(0, ...nos), gaps = [];
+  let out = shots;
+  if (shots.length && nos.every(n => n > 0) && new Set(nos).size === nos.length && top <= shots.length + 10) {
+    out = Array.from({ length: top }, (_, i) => shots.find(s => s.no === i + 1) || (gaps.push(i + 1), { ...makeShot({ segment: `分鏡 ${i + 1}` }, ''), sourceKind: 'tbd' }));
+  }
+  out.forEach((s, i) => { s.index = i + 1; s.segment ||= `分鏡 ${i + 1}`; delete s.no; });
+  out.gaps = gaps;
+  return out;
+}
+
+// 一格裡同時寫口播和字幕（各自一行標題，或「旁白：」前綴）
+function splitScript(text) {
+  const out = { vo: [], sub: [], zh: [] };
+  let key = 'vo';
+  for (const l of String(text || '').split('\n').map(x => x.trim()).filter(Boolean)) {
+    const head = l.match(/^(口播|旁白|配音|台詞|字幕|字卡)\s*(?:[：:]\s*(.*))?$/);
+    if (head) { key = /字/.test(head[1]) ? 'sub' : 'vo'; if (head[2]) out[key].push(head[2]); continue; }
+    if (/^中\s*[：:]/.test(l)) out.zh.push('中譯：' + l.replace(/^中\s*[：:]\s*/, ''));
+    else if (!/^(—|-|無|[（(]無字?[）)])$/.test(l)) out[key].push(l);
+  }
+  return { vo: out.vo.join('\n'), sub: out.sub.join('\n'), zh: out.zh.join('\n') };
 }
 
 function inferProductionType(text) {
@@ -1698,8 +1943,8 @@ function inferProductionType(text) {
 function buildGenericDelivery(text, bDef) {
   const s = String(text || '');
   const pick = (re) => {
-    const m = s.match(re);
-    return m ? m[1].trim() : '';
+    const m = s.match(re), v = m ? m[1].trim() : '';
+    return /^(待確認|待定|無|—|-)$/.test(v) ? '' : v;
   };
   return {
     specs: makeField(pick(/(?:影片規格|輸出規格|輸出尺寸|影片尺寸|畫面比例|尺寸)[：:]\s*([^\n]+)/), bDef.specs),
@@ -1712,7 +1957,7 @@ function buildGenericDelivery(text, bDef) {
     cta: makeField(pick(/(?:CTA|行動呼籲)[：:]\s*([^\n]+)/i), bDef.cta),
     giftCodes: extractGiftCodes(s),
     dueDate: makeField(pick(/(?:交付日期|交付時間|交期|交件日期?|繳交日期?|截稿日期?|截止日期?|完成日期|到期日|Deadline|Due\s*date)[：:]\s*([^\n]+)/i), '', '原始工單未填交付日期，請確認'),
-    namingRule: makeField('', bDef.namingRule)
+    namingRule: makeField(pick(/(?:檔名規則|交付檔名|檔案命名|檔名)[：:]\s*([^\n]+)/), bDef.namingRule)
   };
 }
 
@@ -1854,36 +2099,42 @@ function parseFreeformText(text, fileName, sourceType, brands, forcedBrandId, ex
     note: ''
   }));
   const assetsSummary = buildAssetsSummaryFromStoryboard(storyboard, allPaths);
+  const head = re => { const m = String(text || '').match(new RegExp('^[#>*\\-\\s]*(?:' + re + ')\\**\\s*[：:]\\s*\\**(.+?)\\**\\s*$', 'm')); return m && !/^(待確認|無|—|-)$/.test(m[1].trim()) ? m[1].trim() : ''; };
+  const title = head('影片標題|標題|片名|工單名稱|影片名稱') || (fileName ? path.basename(fileName, path.extname(fileName)) : '貼上文字工單');
+  const code = head('影片編號'), length = head('片長|影片長度|成片秒數'), summary = head('摘要|影片摘要'), client = head('客戶(?:名稱)?'), game = head('遊戲名稱|產品名稱');
+  const notes = String(text || '').split(/\r?\n/).map(l => l.replace(/^[#>*\-\s]+|\*\*/g, '').trim()).filter(l => /^(備註|聯絡[^：:]{0,6}|窗口|聯繫[^：:]{0,6})\s*[：:]\s*(?!待確認\s*$)\S/.test(l));
   const warnings = [
     '此工單屬於自由文字或非制式排版，規則解析已盡力切分段落；請用編輯功能調整。'
   ];
   if (extraWarning) warnings.unshift(extraWarning);
+  if (storyboard.gaps?.length) warnings.unshift(`工單的鏡號有跳號：第 ${storyboard.gaps.join('、')} 鏡沒有讀到內容，先留空白鏡，請對照原文。`);
 
   return {
     schemaVersion: '1.0',
     meta: {
-      batchTitle: fileName ? path.basename(fileName, path.extname(fileName)) : '貼上文字工單',
+      batchTitle: title,
+      project: head('專案(?:名稱)?'),
       sourceFile: fileName || '手動貼上文字',
       sourceType: sourceType || 'text',
       parserMode: 'rule',
       convertedAt: new Date().toISOString(),
       brandId: brand ? brand.id : 'unknown',
-      gameName: brand ? brand.displayName : '未標註',
+      gameName: brand ? brand.displayName : game || '未標註',
       marketLanguage: brand ? brand.market : '繁體中文',
       campaign: '',
       dueDate: '',
-      sharedNotes: [],
+      sharedNotes: client ? ['客戶：' + client] : [],
       warnings
     },
     videos: [
       {
         id: 'v1',
-        code: 'V01',
-        title: fileName ? path.basename(fileName, path.extname(fileName)) : '貼上文字工單',
+        code: code || 'V01',
+        title,
         priority: '一般',
         productionType: inferProductionType(text),
-        duration: (text.match(/(?:約?\s*\d+(?:[～~\-–]\d+)?\s*秒)/) || [])[0] || '未標註',
-        summary: String(text || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 2).join('｜').slice(0, 180),
+        duration: length || (text.match(/(?:約?\s*\d+(?:[～~\-–]\d+)?\s*秒)/) || [])[0] || '未標註',
+        summary: summary || String(text || '').split('\n').map(l => l.trim()).filter(Boolean).slice(0, 2).join('｜').slice(0, 180),
         audioSubtitle: analyzeAudioSubtitle(text, storyboard, ''),
         storyboard,
         assetsSummary,
@@ -1891,7 +2142,7 @@ function parseFreeformText(text, fileName, sourceType, brands, forcedBrandId, ex
         localizeTable: [],
         specialRequirements: [],
         complianceAlerts: extractComplianceAlerts(text, ''),
-        notes: []
+        notes
       }
     ]
   };
@@ -2163,12 +2414,20 @@ async function parseInput({ bytes, text, fileName, brands, forced = 'auto' }) {
   else if (ext === '.html' || ext === '.htm') { const h = str(); doc = parseHtmlWorkOrder(h, fileName, brands, forced); }
   else if (['.txt', '.md', ''].includes(ext)) { const l = plainLines(str()), t = sceneTable(l); doc = t ? parseSceneScript(l, t, fileName, 'text', [], brands, forced) : parseFreeformText(str(), fileName, 'text', brands, forced); }
   else throw new Error('不支援 ' + ext + ' 檔');
-  doc.meta.unparsed = unread(doc, x ? x.rawText : ext === '.html' || ext === '.htm' ? Extract.stripHtml(str()) : str());
+  const isHtml = ext === '.html' || ext === '.htm';
+  doc.meta.unparsed = unread(doc, x ? x.rawText : isHtml ? (isSectionHtml(str()) ? sectionRaw(str()) : Extract.stripHtml(str())) : str());
   return { doc };
 }
 // 原文裡有、但轉出來的工單任何欄位都找不到的行：保留下來給使用者核對，不默默丟掉
 const norm = t => String(t).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
 const HEAD = /^(鏡號|鏡頭|秒數|時間碼?|畫面|旁白|口白|配音|字幕|字卡|音效|音樂|備註|段落|素材|說明|項目|內容)/;
+// 一行拆開放進好幾個欄位時（鏡號、時間、畫面、旁白…），每一段都找得到才算讀到
+function placed(c, hay) {
+  const body = c.replace(SHOT_NO, ' ').replace(TIME_ANY, ' ').replace(/^[\s：:.、,，\-–—]+/, '');
+  if (body === c) return false;
+  const x = splitLabels(body), parts = Object.values(x).flatMap(v => v.split('\n')).map(norm).filter(Boolean);
+  return parts.length > 0 && parts.every(p => hay.includes(p));
+}
 function unread(doc, raw) {
   const all = [];
   JSON.stringify(doc, (k, v) => { if (typeof v === 'string' && k !== 'image') all.push(v); return ['pic', 'summary', 'audioSubtitle'].includes(k) ? undefined : v; });
@@ -2176,11 +2435,11 @@ function unread(doc, raw) {
   for (let line of String(raw || '').split(/\r?\n/)) {
     line = line.trim().replace(/^R\d+:\s*/, '');
     if (!line || /^(===|\[表格\]|\[備忘稿\])/.test(line)) continue;
-    const miss = line.split(/\t|\s\|\s|\|/).map(c => c.replace(/^\s*\[[A-Z]+\]\s*/, '').trim()).filter(c => {
-      if (c.length <= 8 && HEAD.test(c)) return false;
+    const miss = line.split(/\t|\s\|\s|\||｜/).map(c => c.replace(/^\s*\[[A-Z]+\]\s*/, '').trim()).filter(c => {
+      if ((c.length <= 8 && HEAD.test(c)) || (c.length <= 10 && colKind(c))) return false;
       c = c.replace(/^(?:(?:鏡|分鏡|Shot|Scene)\s*\d+[：:.、\s]+)?\d+(?::\d+)?\s*[–\-~～]\s*\d+(?::\d+)?\s*(?:s|秒)?[：:\s]*/i, ''); // 時間碼另存欄位
       const n = norm(c.replace(/^[^：:]{1,10}[：:]/, ''));
-      return n.length >= 4 && !hay.includes(n) && !hay.includes(norm(c));
+      return n.length >= 4 && !hay.includes(n) && !hay.includes(norm(c)) && !placed(c, hay);
     });
     if (miss.length) { const t = miss.join('｜').slice(0, 200); if (!out.includes(t)) out.push(t); }
     if (out.length >= 80) break;
