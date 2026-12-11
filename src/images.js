@@ -81,9 +81,22 @@ async function collect(fileName, bytes) {
 }
 
 const grams = t => new Set((String(t).match(/[\u3040-\u30ff\u4e00-\u9fff]+/g) || []).flatMap(w => [...w].slice(1).map((c, i) => w[i] + c)));
-// 依旁邊文字找最像的一鏡：鏡號 → 時間碼 → 文字重疊；沒把握就回 null
+// 工單「分鏡圖」欄寫的檔名
+const wanted = s => (s.assets || []).filter(a => a.tag === '分鏡圖' && a.label).map(a => a.label.toLowerCase());
+const stem = n => String(n).toLowerCase().split(/[\\/]/).pop().replace(/\.(png|jpe?g|webp|gif|bmp)$/, '').trim();
+// 另外加進來的圖片檔：先比對工單寫的檔名；沒寫的話，檔名就是鏡號（02.jpg、鏡2.png、shot_02.png）也算
+function byName(shots, fileName, numbered = shots) {
+  const name = stem(fileName), hit = shots.find(s => wanted(s).some(w => stem(w) === name));
+  if (hit) return hit;
+  const n = name.match(/^(?:鏡號|鏡頭|分鏡|鏡|shot|sc)?[\s_\-]*0*(\d{1,3})$/);
+  const s = n && numbered[+n[1] - 1];
+  return s && !wanted(s).length ? s : null; // 那一鏡指定了別的檔名就不猜
+}
+// 依旁邊文字找最像的一鏡：檔名 → 鏡號 → 時間碼 → 文字重疊；沒把握就回 null
 function match(shots, near) {
   const t = String(near || '').trim(); if (!t) return null;
+  const low = t.toLowerCase(), named = shots.filter(s => wanted(s).some(w => low.includes(w)));
+  if (named.length === 1) return named[0];
   const n = t.match(/第\s*0*(\d{1,3})\s*[鏡格幕景]|(?:鏡號|鏡頭|分鏡|shot)\s*[#：:]?\s*0*(\d{1,3})/i) || t.match(/^#?0*(\d{1,2})\s*(?:[|｜、]|\.(?!\d)|$)/);
   const k = n && +(n[1] || n[2]);
   if (k && shots[k - 1]) return shots[k - 1];
@@ -114,5 +127,5 @@ async function place(doc, found, toJpeg) {
   }
   return stat;
 }
-return { collect, place, match };
+return { collect, place, match, byName };
 })();

@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.8.0', UPDATED = '2026-12-11';
+const VERSION = '1.9.0', UPDATED = '2026-12-11';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -180,22 +180,35 @@ function shotNav(v, cur) {
   const last = v.storyboard.length - 1;
   return S.show || PRINT ? '' : `<nav class="shots" aria-label="鏡號">${turn(-1, cur < 1, '上一鏡')}<div class="strip">${v.storyboard.map((s, i) => `<button class="num ${i === cur ? 'on' : ''}" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}">${pad(i + 1)}</button>`).join('')}</div>${turn(1, cur >= last, '下一鏡')}</nav>`;
 }
-// 這行的每一段都能在其他欄位原樣找到，才標成「疑似重複」（標錯會讓人刪掉還沒處理的原文）
-function seenLines(v) {
+// 每一行沒判讀到的原因，匯入結果和工單頁共用。dup＝內容真的已經在某一鏡或某個欄位裡（標錯會讓人刪掉還沒處理的原文）
+function unreadInfo(doc, v) {
   const flat = t => String(t).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
-  const all = [...(S.doc.meta.sharedNotes || [])];
+  const strings = o => { const all = []; JSON.stringify(o, (k, x) => { if (typeof x === 'string' && k !== 'image') all.push(x); return x; }); return all.map(flat); };
   // 摘要與旁白說明常是整段原文的複本，不能拿來當「已經填進欄位」的證據
-  JSON.stringify({ ...v, unparsed: [], extraImages: [], summary: '', audioSubtitle: {} }, (k, x) => { if (typeof x === 'string' && k !== 'image') all.push(x); return x; });
-  const have = all.map(flat);
-  return (v.unparsed || []).map(t => { const p = t.split('｜').map(c => flat(c.replace(/^[^：:]{1,10}[：:]/, ''))).filter(Boolean); return p.join('').length >= 4 && p.every(x => have.some(h => h.includes(x))); });
+  const have = [...strings({ ...v, unparsed: [], extraImages: [], summary: '', audioSubtitle: {} }), ...(doc.meta.sharedNotes || []).map(flat)];
+  const shots = v.storyboard.map(strings);
+  return (v.unparsed || []).map(t => {
+    const { no, time, parts } = Parser.readLine(t), enough = parts.join('').length >= 4;
+    const at = enough ? shots.findIndex((h, i) => (!no || no === i + 1) && parts.every(p => h.some(x => x.includes(p)))) : -1;
+    const dup = at >= 0 || (enough && !no && !time && parts.every(p => have.some(h => h.includes(p))));
+    const filled = no && v.storyboard[no - 1] && (v.storyboard[no - 1].visual || v.storyboard[no - 1].timecode);
+    const why = at >= 0 ? `疑似重複：和第 ${at + 1} 鏡相同`
+      : dup ? '疑似重複：內容已在其他欄位'
+      : filled ? `寫的是第 ${no} 鏡，但那一鏡已有內容，這行沒有併進去`
+      : no ? `寫了第 ${no} 鏡，但其餘內容認不出該放哪一欄`
+      : time ? '有時間碼，但認不出是哪一鏡、哪一欄'
+      : /^[\[【]?\s*(旁白|口播|配音|字幕|字卡|音效|BGM|畫面)\s*[\]】：:]/i.test(t) ? '沒寫是哪一鏡'
+      : /聯絡|電話|信箱|窗口|@/.test(t) ? '沒有對應的欄位' : '沒有鏡號、時間碼或認得的欄名';
+    return { t, dup, why };
+  });
 }
-const unreadWhy = t => (/^[\[【]?\s*(旁白|口播|配音|字幕|字卡|音效|BGM|畫面)\s*[\]】：:]/i.test(t) ? '沒寫是哪一鏡' : /聯絡|電話|信箱|窗口|@/.test(t) ? '沒有對應的欄位' : '沒有鏡號、時間碼或認得的欄名');
 // 匯入時沒判讀到的原文：逐行忽略或加到備註，也能整批清除
 function unreadHtml(v) {
   const list = v.unparsed || []; if (!list.length) return '';
-  const can = !S.ro && !S.show && !PRINT && !lk(v, 'overview'), seen = can ? seenLines(v) : [], n = seen.filter(Boolean).length;
+  const view = !S.ro && !S.show && !PRINT, can = view && !lk(v, 'overview'), info = view ? unreadInfo(S.doc, v) : [], n = info.filter(x => x.dup).length;
   const bar = can ? `<div class="unb"><span class="sm mute">不需要的按「忽略」，內容要留著按「加到備註」。</span>${n ? btn('unSeen', `清除疑似重複的 ${n} 行`, 'xs') : ''}${btn('unAll', '全部清除', 'xs bad')}</div>` : lk(v, 'overview') ? '<p class="sm mute">總覽已鎖定，解除鎖定後可以處理這些項目。</p>' : '';
-  return `<details class="more unr"${S.unOpen || PRINT ? ' open' : ''}><summary>待確認：匯入時有 ${list.length} 行原文沒判讀到</summary>${bar}<ul class="sm">${list.map((x, i) => `<li><span>${esc(x)}${seen[i] ? ' <em>疑似已在其他欄位</em>' : ''}</span>${can ? `<span class="b">${btn('unNote', '加到備註', 'xs', i)}${btn('unSkip', '忽略', 'xs', i)}</span>` : ''}</li>`).join('')}</ul></details>`;
+  const ai = view ? `<div class="unb"><span class="sm mute">沒讀到的很多？先請 AI 整理，再重新匯入。舊版匯入的工單不會自動重新判讀，要重新匯入原檔才會套用新規則。</span>${btn('aiPrompt', '複製 AI 整理提示詞', 'xs')}</div>` : '';
+  return `<details class="more unr"${S.unOpen || PRINT ? ' open' : ''}><summary>待確認：匯入時有 ${list.length} 行原文沒判讀到</summary>${bar}${ai}<ul class="sm">${list.map((x, i) => `<li><span>${esc(x)}${info[i] ? `<small class="${info[i].dup ? 'dup' : 'mute'}">${esc(info[i].why)}</small>` : ''}</span>${can ? `<span class="b">${btn('unNote', '加到備註', 'xs', i)}${btn('unSkip', '忽略', 'xs', i)}</span>` : ''}</li>`).join('')}</ul></details>`;
 }
 async function unDrop(pick, title) {
   const v = V();
@@ -282,8 +295,8 @@ const P = {
       return `<td class="c ${q ? 'q' : 'u'}" data-l="${pad(si + 1)} ${esc(fmtTc(s.timecode))}">${esc(u.map(x => x[0].timeRange).filter(Boolean).join('、')) || (q ? '推測有用' : '✓ 有用到')}</td>`;
     };
     const loose = v.extraImages || [], canPut = ed && !S.show && !lk(v, 'board', 'assets');
-    const looseHtml = loose.length ? `<div><h3 class="h3">未對應圖片<span class="cnt">${loose.length}</span></h3><p class="sm mute">匯入時抓到、但判斷不出屬於哪一鏡的圖片。${canPut ? '選鏡號就會放到那一鏡。' : '按「編輯」可以指派到某一鏡。'}</p><div class="xim">${loose.map((x, k) => `<figure><img src="${x.image}" alt="未對應圖片 ${k + 1}"><figcaption class="sm mute">${esc(x.from)}</figcaption>${canPut ? dd('xi' + k, '', sb.map((s, i) => [String(i), `放到第 ${i + 1} 鏡${s.image ? '（換掉原圖）' : ''}`]), { fixed: 1, assign: k }) + btn('delExtra', '移除', 'xs bad', k) : ''}</figure>`).join('')}</div></div>` : '';
-    return `<section class="page${loose.length ? '' : ' fill'}">${hd(v, 'assets', '素材', `共 ${rows.length} 項`, (ed ? btn('newAsset', '新增素材', 'xs') : '') + tools(v, 'assets'))}${rows.length ? `<p class="sm mute">每一欄是一個鏡號。「✓ 有用到」或時間碼＝這一鏡會用到該素材；「缺」＝需要但還沒有檔案。${guess ? '斜線底＝系統推測，請確認。' : ''}</p>` : ''}
+    const looseHtml = loose.length ? `<div><h3 class="h3">未對應圖片<span class="cnt">${loose.length}</span></h3><p class="sm mute">抓到或加入、但判斷不出屬於哪一鏡的圖片。${canPut ? '選鏡號就會放到那一鏡。' : '按「編輯」可以指派到某一鏡。'}</p><div class="xim">${loose.map((x, k) => `<figure><img src="${x.image}" alt="未對應圖片 ${k + 1}"><figcaption class="sm mute">${esc(x.from)}</figcaption>${canPut ? dd('xi' + k, '', sb.map((s, i) => [String(i), `放到第 ${i + 1} 鏡${s.image ? '（換掉原圖）' : ''}`]), { fixed: 1, assign: k }) + btn('delExtra', '移除', 'xs bad', k) : ''}</figure>`).join('')}</div></div>` : '';
+    return `<section class="page${loose.length ? '' : ' fill'}">${hd(v, 'assets', '素材', `共 ${rows.length} 項`, (ed ? btn('addPics', '批次加圖片', 'xs') + btn('newAsset', '新增素材', 'xs') : '') + tools(v, 'assets'))}${rows.length ? `<p class="sm mute">每一欄是一個鏡號。「✓ 有用到」或時間碼＝這一鏡會用到該素材；「缺」＝需要但還沒有檔案。${guess ? '斜線底＝系統推測，請確認。' : ''}</p>` : ''}
       ${rows.length ? `<div class="wrap"><table class="mx stk"><thead><tr><th>素材</th>${sb.map((s, i) => `<th class="c"><button data-act="go" data-arg="shot:${i}" class="num">${pad(i + 1)}<br>${tc1(s.timecode)}</button></th>`).join('')}</tr></thead><tbody>${rows.map(r => {
         const other = r.usedInShots.filter(u => !/^#\d/.test(u));
         return `<tr><td><div class="am"><b class="num aid">${ed ? '' : esc(r.assetId)}</b><div>${ed ? as(r, 'label', '素材名稱') + as(r, 'path', '路徑') + as(r, 'tag', '類型') : `<b>${esc(r.label || r.tag)}</b> <span class="chip ${r.role === 'missing' ? 'missing' : ''}">${esc(r.tag)}</span>${other.length ? ` <span class="sm">${esc(other.join('、'))}</span>` : ''}<br><span class="sm mute">${esc(r.path || '路徑待確認')}</span>`}</div>${ed ? btn('delAsset', '移除', 'xs bad', r.assetId) : r.path ? btn('copy', '複製路徑', 'xs', r.path) : ''}</div></td>${sb.map((s, si) => cell(s, si, r)).join('')}</tr>`; }).join('')}</tbody></table></div>` : '<p class="mute">這支影片沒有素材資料。可按「編輯」新增。</p>'}${looseHtml}</section>`;
@@ -381,7 +394,7 @@ function home() {
   const langs = Safe.LANGS.filter(x => S.list.some(r => proj(r).lang === x)); if (!langs.includes(S.lf)) S.lf = '';
   return `<section class="page"><header class="site"><img src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt=""><div><h1>影片工單翻譯蒟蒻</h1><p class="sm mute">把各種格式的影片工單轉成統一的分鏡頁，檔案只在你的瀏覽器裡處理。</p></div></header>
     <div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">支援 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB）與備份 .json（上限 300 MB），可一次多個。檔案只在這台裝置處理，不會上傳。靠關鍵字、時間碼和表格判讀，寫法差很多時請對照原檔。<button type="button" class="more3" data-act="about">怎麼判讀、圖片支援</button></span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}${btn('sampleFile', '下載範例檔')}</div></div>
-    <div class="aip"><div><b>工單寫法很不一樣？先請 AI 整理再匯入</b><ol class="sm"><li>按「複製 AI 整理提示詞」，貼到 ChatGPT、Claude、Gemini 等 AI 工具，最後面接上你的原始工單。</li><li>把 AI 回覆的內容整段複製。</li><li>回到這裡按「貼上文字」貼上。</li></ol><p class="sm mute">交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。</p></div><div class="acts">${btn('aiPrompt', '複製 AI 整理提示詞', 'go')}${btn('aiFile', '下載 AI 整理範本')}</div></div>
+    <div class="aip"><div><b>工單寫法很不一樣？先請 AI 整理再匯入</b><ol class="sm"><li>按「複製 AI 整理提示詞」，貼到 ChatGPT、Claude、Gemini 等 AI 工具，最後面接上你的原始工單。</li><li>把 AI 回覆的內容整段複製。</li><li>回到這裡按「貼上文字」貼上。</li></ol><p class="sm">貼上文字<b>帶不了圖片</b>，只會記下每一鏡要放哪個圖檔。匯入後把圖檔（例如 01.jpg、02.jpg）一次拖進工單頁，就會放到對應的分鏡。</p><p class="sm mute">交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。</p></div><div class="acts">${btn('aiPrompt', '複製 AI 整理提示詞', 'go')}${btn('aiFile', '下載 AI 整理範本')}</div></div>
     <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length > 1 ? btn('mergeDlg', '整併工單') : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
     ${S.list.length ? libFilters() : ''}
     <div id="rows">${rowsHtml()}</div>
@@ -572,7 +585,8 @@ function summaryOf(name, doc) {
     ...v.storyboard.map((s, i) => `${doc.videos.length > 1 ? v.code + ' ' : ''}鏡 ${pad(i + 1)}｜${fmtTc(s.timecode) || '沒有時間'}｜${s.segment}｜畫面：${s.visual.slice(0, 24) || '無'}${s.voiceoverText ? '｜旁白：' + s.voiceoverText.slice(0, 16) : ''}${s.subtitleText ? '｜字幕：' + s.subtitleText.slice(0, 16) : ''}`),
     ...Safe.FIELDS.filter(k => v.delivery[k].value).map(k => `${DL[k]} → ${v.delivery[k].value.slice(0, 40)}${v.delivery[k].source === 'brand_preset' ? '（自動帶入）' : ''}`)
   ]);
-  return { read, unread: doc.videos.flatMap(v => v.unparsed || []), name, title: nice(doc.meta.batchTitle), videos: doc.videos.length, shots: shots.length, got, total: doc.videos.length * Safe.FIELDS.length, need: [...need], unsure: [...unsure, ...doc.meta.warnings] };
+  const wantPics = shots.filter(s => !s.image && s.assets.some(a => a.tag === '分鏡圖')).length;
+  return { read, wantPics, unread: doc.videos.flatMap(v => unreadInfo(doc, v)), name, title: nice(doc.meta.batchTitle), videos: doc.videos.length, shots: shots.length, got, total: doc.videos.length * Safe.FIELDS.length, need: [...need], unsure: [...unsure, ...doc.meta.warnings] };
 }
 const nextStep = why => /不支援/.test(why) ? '請改用 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md，或按「貼上文字」直接貼內容。' : /太大/.test(why) ? '請刪掉大圖或拆成幾個檔案再匯入。' : /貼上文字|另存/.test(why) ? '' : '請確認檔案能用原本的軟體打開，另存一份新檔再匯入；或按「貼上文字」直接貼內容。';
 function imgLine(m) {
@@ -583,7 +597,7 @@ function imgLine(m) {
 }
 function resultDlg(done, bad, extra) {
   dlg(`<h2>${bad.length ? (done.length ? '部分檔案匯入成功' : '匯入沒有成功') : '匯入完成'}</h2>
-    ${done.map(s => `<div class="res"><b>✓ ${esc(s.title)}</b><span class="sm mute">${esc(s.name)}</span><p>找到 ${s.videos} 支影片、${s.shots} 鏡；交付規格讀到 ${s.got} / ${s.total} 項。</p>${s.need.length ? `<p class="sm">待確認：${esc(s.need.join('、'))}</p>` : ''}${s.unsure.length ? `<ul class="sm">${s.unsure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${imgLine(s.imgs)}${s.unread?.length ? `<details><summary>有 ${s.unread.length} 行原文沒判讀到（也列在總覽，請核對）</summary><ul class="sm">${s.unread.map(x => `<li>${esc(x)} <span class="mute">— ${unreadWhy(x)}</span></li>`).join('')}</ul></details><p class="sm">沒讀到的很多？可以先請 AI 整理再匯入一次：${btn('aiPrompt', '複製 AI 整理提示詞', 'xs')}</p>` : ''}<details><summary>看判讀結果（哪段被判成什麼）</summary><ul class="sm">${s.read.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`).join('')}
+    ${done.map(s => `<div class="res"><b>✓ ${esc(s.title)}</b><span class="sm mute">${esc(s.name)}</span><p>找到 ${s.videos} 支影片、${s.shots} 鏡；交付規格讀到 ${s.got} / ${s.total} 項。</p>${s.need.length ? `<p class="sm">待確認：${esc(s.need.join('、'))}</p>` : ''}${s.unsure.length ? `<ul class="sm">${s.unsure.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${imgLine(s.imgs)}${s.wantPics && done.length === 1 ? `<p class="sm">有 ${s.wantPics} 鏡寫了分鏡圖檔名但還沒有圖。圖片要另外加：${btn('addPics', '選圖片檔加入', 'xs')}</p>` : ''}${s.unread?.length ? `<details><summary>有 ${s.unread.length} 行原文沒判讀到（也列在總覽，請核對）</summary><ul class="sm">${s.unread.map(x => `<li>${esc(x.t)} <span class="mute">— ${esc(x.why)}</span></li>`).join('')}</ul></details><p class="sm">沒讀到的很多？可以先請 AI 整理再匯入一次：${btn('aiPrompt', '複製 AI 整理提示詞', 'xs')}</p>` : ''}<details><summary>看判讀結果（哪段被判成什麼）</summary><ul class="sm">${s.read.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details></div>`).join('')}
     ${bad.map(b => `<div class="res bad" role="alert"><b>✗ ${esc(b.name)}</b><p>原因：${esc(b.why)}</p>${nextStep(b.why) ? `<p class="sm">下一步：${nextStep(b.why)}</p>` : ''}<p class="sm mute">這個檔案沒有建立任何工單。</p></div>`).join('')}
     ${extra.length ? `<p class="sm">${esc(extra.join('；'))}</p>` : ''}${!done.length && !bad.length && !extra.length ? '<p>沒有可匯入的內容。</p>' : ''}`);
 }
@@ -645,6 +659,21 @@ function pick(accept, multi, fn) {
   fileIn.accept = accept; fileIn.multiple = multi; fileIn.value = '';
   fileIn.onchange = () => { const f = [...fileIn.files]; fileIn.value = ''; picked = 0; if (f.length) fn(f); };
   fileIn.click();
+}
+// 一次加多張圖：照工單寫的檔名或檔名裡的鏡號放到分鏡，對不上的放「未對應圖片」
+async function addImages(files) {
+  if (S.ro || S.view !== 'order' || !S.doc) return toast('請先打開要放圖的工單');
+  const here = V(); if (lk(here, 'board', 'assets')) return toast('分鏡或素材頁已鎖定，請先解除');
+  const shots = S.doc.videos.flatMap(v => v.storyboard); let placed = 0, loose = 0, bad = 0;
+  for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
+    let img; try { img = await toJpeg(f); } catch { bad++; continue; }
+    const s = Images.byName(shots, f.name, here.storyboard);
+    if (s && !s.image) { s.image = img; placed++; }
+    else if ((here.extraImages ||= []).length < 80) { here.extraImages.push({ image: img, from: f.name.slice(0, 120) }); loose++; }
+    else bad++;
+  }
+  dirty(); render(true);
+  toast(`圖片 ${files.length} 張：放到分鏡 ${placed} 張${loose ? `，未對應 ${loose} 張（到「素材」章指派）` : ''}${bad ? `，${bad} 張沒有加入` : ''}`);
 }
 // 指派未對應圖片；原本那一鏡有圖就換回清單
 function assignImage(k, i) {
@@ -897,7 +926,7 @@ const A = {
   unSkip(i) { V().unparsed.splice(+i, 1); S.unOpen = true; dirty(); render(true); },
   unNote(i) { const v = V(); v.notes.push(...v.unparsed.splice(+i, 1)); S.unOpen = true; dirty(); render(true); toast('已加到備註'); },
   unAll() { return unDrop(() => true, `清除全部 ${V().unparsed.length} 行？`); },
-  unSeen() { const seen = seenLines(V()); return unDrop(i => seen[i], `清除疑似重複的 ${seen.filter(Boolean).length} 行？`); },
+  unSeen() { const info = unreadInfo(S.doc, V()); return unDrop(i => info[i].dup, `清除疑似重複的 ${info.filter(x => x.dup).length} 行？`); },
   addLoc() { V().localizeTable.push({ source: '', target: '', note: '' }); dirty(); render(true); },
   rmLoc(i) { V().localizeTable.splice(+i, 1); dirty(); render(true); },
   newAsset() { const v = V(); v.assetsSummary.unshift({ assetId: 'N' + newId(), role: 'primary', tag: '素材檔案', label: '新素材 ' + (v.assetsSummary.length + 1), path: '', timeRange: '', note: '', timeRanges: [], usedInShots: [] }); dirty(); render(); },
@@ -999,6 +1028,7 @@ const A = {
   dragShot(i, j) { const sb = V().storyboard; if (i === j || !sb[i] || !sb[j]) return; sb.splice(j, 0, ...sb.splice(i, 1)); rebuild(V()); dirty(); render(true); toast(`已把第 ${i + 1} 鏡移到第 ${j + 1} 鏡`); },
   addAsset(a) { V().storyboard[a].assets.push({ assetId: '', role: 'primary', tag: '素材檔案', label: '', path: '', timeRange: '', note: '' }); dirty(); render(true); },
   rmAsset(a) { const [i, j] = a.split(','); V().storyboard[i].assets.splice(+j, 1); dirty(); render(true); },
+  addPics() { document.querySelector('dialog')?.remove(); pick('image/png,image/jpeg,image/webp,image/gif,image/bmp', true, addImages); },
   pickImg(a) { pick('image/png,image/jpeg,image/webp', false, f => setImage(+a, f[0])); },
   rmImg(a) { delete V().storyboard[a].image; dirty(); render(true); },
   delExtra(k) { V().extraImages.splice(+k, 1); dirty(); render(true); },
@@ -1050,7 +1080,8 @@ const A = {
       ['支援哪些檔案？', '.xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB），以及本工具匯出的 .json（上限 300 MB）。舊版 .xls、.doc 請先另存成新格式。'],
       ['它是怎麼讀懂工單的？', '用固定規則比對，不是 AI。先找「標題、長度、尺寸、交付日期（交期、截止日）、版權、CTA」這類關鍵字，再依時間碼、表格欄名和段落切成分鏡，把畫面、旁白、字幕對到各鏡。每個人寫法不同，差很多時可能切錯或漏掉：沒讀到的欄位會標「待確認」，對不上的原文列在總覽，請對照原檔，用「編輯」修正。'],
       ['工單裡的圖片會匯入嗎？', '會盡量。Word、PowerPoint、Excel：抓檔案裡內嵌的 PNG、JPG、GIF、BMP、WebP。PDF：JPG 與一般點陣圖，特殊壓縮格式和很小的圖示不匯入。HTML：只有直接嵌在檔案裡的圖，外部連結抓不到。文字檔沒有圖片。EMF、WMF、TIFF 不支援。依圖旁邊的鏡號、時間或文字對到分鏡，對不上的放在「素材」章的「未對應圖片」。圖片會縮到長邊 1280 像素存在瀏覽器，每份工單最多 80 張。'],
-      ['可以用 AI 先整理工單嗎？', '可以。在匯入頁按「複製 AI 整理提示詞」（提示詞已內含工單範本和示範），貼到任一 AI 工具、後面接上原始工單，再把回覆用「貼上文字」匯入。也可以按「下載 AI 整理範本」把範本檔連同原始工單交給 AI。交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。'],
+      ['貼上文字的工單怎麼放圖？', '貼上文字帶不了圖片。打開工單後，把多張圖檔一次拖進頁面（或到「素材」章按「編輯」→「批次加圖片」）。檔名和工單「分鏡圖」欄寫的一樣就放到那一鏡；沒寫分鏡圖時，檔名是鏡號（01.jpg、鏡2.png）也可以。對不上的放在「素材」章的「未對應圖片」。'],
+      ['可以用 AI 先整理工單嗎？', '可以。在匯入頁按「複製 AI 整理提示詞」（提示詞已內含工單範本和示範），貼到任一 AI 工具、後面接上原始工單，再把回覆用「貼上文字」匯入。也可以按「下載 AI 整理範本」把範本檔連同原始工單交給 AI。AI 只能整理出每一鏡對應的圖檔名稱和圖片清單，圖片本身要另外加，見「貼上文字的工單怎麼放圖？」。交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。'],
       ['匯入後內容切得不對？', '寫法差太多時，用「可以用 AI 先整理工單嗎？」的方法再匯一次通常最快。小錯就用各頁右上角的「編輯」修改。改錯可以按「復原」，或到「版本紀錄」回到編輯前。'],
       ['「待確認」「自動帶入」是什麼？', '「待確認」是工單沒寫；「自動帶入」是用品牌預設補上的，請向發單方確認後按「確認無誤」。'],
       ['掃描的 PDF 讀不到？', '掃描檔整頁是圖片、沒有文字，本工具沒有文字辨識（OCR）。請打開原稿複製文字，改用「貼上文字」；圖片可以在單格檢視用 Ctrl+V 貼上。'],
@@ -1059,7 +1090,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);
@@ -1196,8 +1227,11 @@ document.addEventListener('dragover', e => { e.preventDefault(); if (!S.ro) mark
 document.addEventListener('drop', e => {
   e.preventDefault(); mark(); if (S.ro) return;
   const f = [...e.dataTransfer.files]; if (!f.length) return;
-  const t = e.target.closest?.('[data-img]');
-  if (f[0].type.startsWith('image/')) t ? setImage(+t.dataset.img, f[0]) : toast('請把圖片拖到某一鏡上'); else importFiles(f);
+  const t = e.target.closest?.('[data-img]'), pics = f.filter(x => x.type.startsWith('image/')), docs = f.filter(x => !x.type.startsWith('image/'));
+  // 工單和圖片一起拖進來：先匯入工單，圖片接著放進去
+  if (docs.length) importFiles(docs).then(() => { if (pics.length) addImages(pics); });
+  else if (t && pics.length === 1) setImage(+t.dataset.img, pics[0]);
+  else addImages(pics);
 });
 document.addEventListener('paste', e => {
   if (S.ro || S.view !== 'order' || !S.page.startsWith('shot:') || document.querySelector('dialog')) return;

@@ -1706,6 +1706,14 @@ function parseDocxWorkOrder(extracted, fileName, brands, forcedBrandId) {
   const brand = detectBrand(`${fileName}\n${extracted.rawText}`, brands, forcedBrandId);
   const bDef = (brand && brand.defaults) || {};
   const tables = extracted.blocks.filter(b => b.type === 'table');
+  // 照 AI 整理範本做的 Word 檔（表格有「分鏡圖」欄）：和貼上文字用同一套判讀，欄位才不會掉
+  if (tables.some(t => (t.rows[0] || []).some(c => colKind(c) === 'img'))) {
+    const cell = c => String(c ?? '').replace(/\s*\n\s*/g, ' ').replace(/[|｜]/g, '／');
+    const text = extracted.blocks.flatMap(b => (b.type === 'table' ? b.rows.map(r => r.map(cell).join('｜')) : [b.text])).join('\n');
+    const doc = parseFreeformText(text, fileName, 'docx', brands, forcedBrandId);
+    extracted.rawText = text;
+    return doc;
+  }
   if (tables.length > 0) {
     const videos = [];
     tables.forEach((t, idx) => {
@@ -1773,6 +1781,7 @@ const timeText = t => normalizeTimecode(String(t).replace(/\s*(?:至|到|‒|—
 function colKind(h) {
   const c = String(h || '').replace(/[*\s]/g, '').replace(/[（(].*?[）)]/g, '');
   if (!c || c.length > 16) return '';
+  if (/^(分鏡圖|圖片|圖檔|參考圖)(檔名?|編號)?$/.test(c)) return 'img';
   if (/素材|原檔/.test(c)) return 'mat';
   if (/^(成片)?(秒數|時間碼?|時間軸|時長)/.test(c)) return 'tc';
   if (/^(鏡號|鏡頭|分鏡|鏡|編號|#|序號|段落)$/.test(c)) return 'seg';
@@ -1801,14 +1810,20 @@ function splitLabels(text) {
   });
   return out;
 }
+// 圖片清單的一行：圖片：02.jpg｜鏡 2｜圖說
+const IMG_EXT = 'jpe?g|png|webp|gif|bmp';
+const IMG_LINE = new RegExp(`^(?:圖片|圖檔)\\s*\\d*\\s*[：:]\\s*([^｜|]+?\\.(?:${IMG_EXT}))\\s*(?:[｜|]\\s*(?:對應)?(?:鏡號|鏡頭|分鏡|鏡)?\\s*0*(\\d{1,3})\\s*鏡?\\s*)?(?:[｜|]\\s*(.*))?$`, 'i');
+const picAsset = (label, note = '') => ({ role: 'reference', tag: '分鏡圖', label, path: '', timeRange: '', note });
 const blankCell = t => (/^(待確認|無|—|-|–|N\/?A)$/i.test(String(t || '').trim()) ? '' : String(t || '').trim());
 function makeShot(f, raw) {
   const paths = extractPathsFromText(raw);
   const assets = paths.map(p => ({ role: 'primary', tag: inferAssetTag(p, '', 'primary'), label: shortenPathLabel(p), path: p, timeRange: '', note: '' }));
   // 「本鏡素材」欄寫的是名稱而不是路徑時也要留著
   for (const name of String(f.mat || '').split(/[、；;\n]/).map(blankCell).filter(Boolean)) if (!paths.some(p => name.includes(p))) assets.push({ role: 'reference', tag: '素材說明', label: name, path: '', timeRange: '', note: '' });
+  // 「分鏡圖」欄只記檔名；圖片本身要另外加進來
+  for (const name of String(f.img || '').split(/[、；;,，\n]/).map(blankCell).filter(x => x && !/^(無圖|沒有)$/.test(x))) assets.push(picAsset(name));
   return {
-    no: f.no || 0, segment: f.segment || '', timecode: f.timecode || '',
+    raw, no: f.no || 0, segment: f.segment || '', timecode: f.timecode || '',
     sourceKind: /尾卡/.test(raw) ? 'endcard' : (/(?<![A-Za-z])AI(?![A-Za-z])/i.test(raw) ? 'ai' : 'gameplay'),
     visual: f.visual || '', voiceoverText: f.vo || '', subtitleText: f.sub || '', audioCue: f.snd || '',
     aiPrompt: { firstFrame: '', img2vid: '' }, assets, specialNote: f.note || ''
@@ -1817,11 +1832,14 @@ function makeShot(f, raw) {
 
 function parseTextLinesToStoryboard(text) {
   const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  const shots = [];
+  const shots = [], pics = [];
   let colMap = null;
   for (const raw of lines) {
     const line = raw.replace(/^(?:#{1,6}\s+|[-*•・]\s+)/, '').replace(/\*\*/g, '').trim();
     if (/^[\s|｜:\-]+$/.test(line)) continue; // Markdown 表格分隔線
+    const pic = line.replace(/^[|｜]\s*|\s*[|｜]$/g, '').match(IMG_LINE);
+    if (pic) { if (!/^待確認/.test(pic[1])) pics.push({ name: pic[1].trim(), no: +(pic[2] || 0), note: blankCell(pic[3]), line }); continue; }
+    if (/^圖片清單\s*[：:]?$/.test(line)) { colMap = null; continue; }
     const piped = (line.match(/[|｜\t]/g) || []).length >= 2;
     const cols = (piped ? line.replace(/^[|｜]|[|｜]$/g, '') : line).split(/\t|\s*[|｜]\s*/).map(c => c.trim());
 
@@ -1848,7 +1866,7 @@ function parseTextLinesToStoryboard(text) {
       shots.push(makeShot({
         no, segment: no ? `分鏡 ${no}` : seg, timecode: time ? timeText(time) : '', visual,
         vo: join(at('vo'), script.vo, a.vo, b.vo), sub: join(at('sub'), script.sub, a.sub, b.sub), snd: join(at('snd'), a.snd, b.snd),
-        note: join(at('note'), a.note, b.note, script.zh), mat: at('mat')
+        note: join(at('note'), a.note, b.note, script.zh), mat: at('mat'), img: at('img')
       }, line));
       continue;
     }
@@ -1904,18 +1922,46 @@ function parseTextLinesToStoryboard(text) {
     }
   }
 
-  return orderShots(shots);
+  const out = orderShots(shots);
+  for (const p of pics) {
+    const had = out.flatMap(s => s.assets).find(a => a.tag === '分鏡圖' && a.label.toLowerCase() === p.name.toLowerCase());
+    if (had) had.note ||= p.note;
+    else if (out[p.no - 1]) out[p.no - 1].assets.push(picAsset(p.name, p.note));
+    else out.rejected.push(p.line);
+  }
+  return out;
 }
 
-// 每一鏡都有鏡號且不重複時，照鏡號排；跳號的位置放空白鏡，鏡序才不會跑掉
+// 先去掉重複的行，再照鏡號排；跳號的位置放空白鏡，鏡序才不會跑掉
 function orderShots(shots) {
-  const nos = shots.map(s => s.no), top = Math.max(0, ...nos), gaps = [];
-  let out = shots;
-  if (shots.length && nos.every(n => n > 0) && new Set(nos).size === nos.length && top <= shots.length + 10) {
-    out = Array.from({ length: top }, (_, i) => shots.find(s => s.no === i + 1) || (gaps.push(i + 1), { ...makeShot({ segment: `分鏡 ${i + 1}` }, ''), sourceKind: 'tbd' }));
+  const body = x => norm([x.timecode, x.visual, x.voiceoverText, x.subtitleText, x.audioCue, x.specialNote].join('|'));
+  const byNo = new Map(), plain = new Set(), same = [], clash = [];
+  let list = shots.filter(x => {
+    if (!x.no) { // 沒鏡號的行：時間和內容都一樣才算重複
+      if (!x.timecode) return true;
+      if (plain.has(body(x))) { same.push(x); return false; }
+      plain.add(body(x)); return true;
+    }
+    const first = byNo.get(x.no);
+    if (!first) { byNo.set(x.no, x); return true; }
+    (body(first) === body(x) ? same : clash).push(x); return false;
+  });
+  // 重複很多通常是好幾段各自從 1 編號，不是貼重複，全部照原文順序保留
+  const restart = same.length + clash.length > Math.max(1, Math.floor((byNo.size || plain.size) / 3));
+  if (restart) list = shots;
+  const nos = list.map(x => x.no), top = Math.max(0, ...nos), gaps = [];
+  let out = list;
+  if (list.length && nos.every(n => n > 0) && new Set(nos).size === nos.length && top <= list.length + 10) {
+    out = Array.from({ length: top }, (_, i) => list.find(x => x.no === i + 1) || (gaps.push(i + 1), { ...makeShot({ segment: `分鏡 ${i + 1}` }, ''), sourceKind: 'tbd' }));
   }
-  out.forEach((s, i) => { s.index = i + 1; s.segment ||= `分鏡 ${i + 1}`; delete s.no; });
+  const shifted = out.some((x, i) => x.no && x.no !== i + 1);
+  out.forEach((x, i) => { x.index = i + 1; x.segment ||= `分鏡 ${i + 1}`; });
   out.gaps = gaps;
+  out.same = restart ? [] : same.map(x => x.no || out.findIndex(y => body(y) === body(x)) + 1);
+  out.rejected = restart ? [] : clash.map(x => x.raw);
+  out.clash = restart ? [] : clash.map(x => x.no);
+  out.shifted = shifted;
+  out.forEach(x => { delete x.no; delete x.raw; });
   return out;
 }
 
@@ -2107,6 +2153,9 @@ function parseFreeformText(text, fileName, sourceType, brands, forcedBrandId, ex
     '此工單屬於自由文字或非制式排版，規則解析已盡力切分段落；請用編輯功能調整。'
   ];
   if (extraWarning) warnings.unshift(extraWarning);
+  if (storyboard.shifted) warnings.unshift('原文的鏡號有重複或沒有全部標號，畫面上的鏡號是照順序排的，請對照原文。');
+  if (storyboard.clash?.length) warnings.unshift(`第 ${[...new Set(storyboard.clash)].join('、')} 鏡的鏡號出現兩次而且內容不同，後面那行沒有放進分鏡，列在待確認。`);
+  if (storyboard.same?.length) warnings.unshift(`有 ${storyboard.same.length} 行疑似重複（和第 ${[...new Set(storyboard.same)].join('、')} 鏡完全相同），只算一次。`);
   if (storyboard.gaps?.length) warnings.unshift(`工單的鏡號有跳號：第 ${storyboard.gaps.join('、')} 鏡沒有讀到內容，先留空白鏡，請對照原文。`);
 
   return {
@@ -2124,6 +2173,7 @@ function parseFreeformText(text, fileName, sourceType, brands, forcedBrandId, ex
       campaign: '',
       dueDate: '',
       sharedNotes: client ? ['客戶：' + client] : [],
+      rejected: storyboard.rejected || [],
       warnings
     },
     videos: [
@@ -2415,7 +2465,11 @@ async function parseInput({ bytes, text, fileName, brands, forced = 'auto' }) {
   else if (['.txt', '.md', ''].includes(ext)) { const l = plainLines(str()), t = sceneTable(l); doc = t ? parseSceneScript(l, t, fileName, 'text', [], brands, forced) : parseFreeformText(str(), fileName, 'text', brands, forced); }
   else throw new Error('不支援 ' + ext + ' 檔');
   const isHtml = ext === '.html' || ext === '.htm';
-  doc.meta.unparsed = unread(doc, x ? x.rawText : isHtml ? (isSectionHtml(str()) ? sectionRaw(str()) : Extract.stripHtml(str())) : str());
+  const rejected = doc.meta.rejected || [];
+  delete doc.meta.rejected;
+  const left = unread(doc, x ? x.rawText : isHtml ? (isSectionHtml(str()) ? sectionRaw(str()) : Extract.stripHtml(str())) : str());
+  // 沒放進分鏡的行一定要列出來，不能因為字詞在別處出現過就當成讀到了
+  doc.meta.unparsed = [...new Set([...rejected.map(t => t.slice(0, 200)), ...left.filter(t => !rejected.some(r => norm(r).includes(norm(t))))])].slice(0, 80);
   return { doc };
 }
 // 原文裡有、但轉出來的工單任何欄位都找不到的行：保留下來給使用者核對，不默默丟掉
@@ -2424,8 +2478,10 @@ const HEAD = /^(鏡號|鏡頭|秒數|時間碼?|畫面|旁白|口白|配音|字�
 // 一行拆開放進好幾個欄位時（鏡號、時間、畫面、旁白…），每一段都找得到才算讀到
 function placed(c, hay) {
   const body = c.replace(SHOT_NO, ' ').replace(TIME_ANY, ' ').replace(/^[\s：:.、,，\-–—]+/, '');
-  if (body === c) return false;
-  const x = splitLabels(body), parts = Object.values(x).flatMap(v => v.split('\n')).map(norm).filter(Boolean);
+  const x = splitLabels(body);
+  // 沒有鏡號、時間，也沒有「旁白：」這類標籤的整句，不用拆開比對
+  if (body === c && !(x.vis || x.vo || x.sub || x.snd || x.note)) return false;
+  const parts = Object.values(x).flatMap(v => v.split('\n')).map(norm).filter(Boolean);
   return parts.length > 0 && parts.every(p => hay.includes(p));
 }
 function unread(doc, raw) {
@@ -2434,17 +2490,27 @@ function unread(doc, raw) {
   const hay = norm(all.join('\n')), out = [];
   for (let line of String(raw || '').split(/\r?\n/)) {
     line = line.trim().replace(/^R\d+:\s*/, '');
-    if (!line || /^(===|\[表格\]|\[備忘稿\])/.test(line)) continue;
+    if (!line || /^(===|\[表格\]|\[備忘稿\])/.test(line) || /^圖片清單\s*[：:]?$|^圖片\s*[：:]\s*待確認/.test(line)) continue;
     const miss = line.split(/\t|\s\|\s|\||｜/).map(c => c.replace(/^\s*\[[A-Z]+\]\s*/, '').trim()).filter(c => {
       if ((c.length <= 8 && HEAD.test(c)) || (c.length <= 10 && colKind(c))) return false;
       c = c.replace(/^(?:(?:鏡|分鏡|Shot|Scene)\s*\d+[：:.、\s]+)?\d+(?::\d+)?\s*[–\-~～]\s*\d+(?::\d+)?\s*(?:s|秒)?[：:\s]*/i, ''); // 時間碼另存欄位
       const n = norm(c.replace(/^[^：:]{1,10}[：:]/, ''));
       return n.length >= 4 && !hay.includes(n) && !hay.includes(norm(c)) && !placed(c, hay);
     });
-    if (miss.length) { const t = miss.join('｜').slice(0, 200); if (!out.includes(t)) out.push(t); }
+    // 有鏡號或時間碼的行整行列出，畫面上寫的原因才對得上原文
+    if (miss.length) { const t = (SHOT_NO.test(line) || TIME_ANY.test(line) ? line : miss.join('｜')).slice(0, 200); if (!out.includes(t)) out.push(t); }
     if (out.length >= 80) break;
   }
   return out;
 }
-return { parseInput, applyBrand: applyBrandPresetToWorkOrder, buildAssets: buildAssetsSummaryFromStoryboard };
+// 給「待確認」清單用：這行寫了第幾鏡、有沒有時間碼、扣掉這兩樣後剩哪些內容
+function readLine(t) {
+  const text = String(t).replace(/^(?:#{1,6}\s+|[-*•・|｜]\s*)/, '').replace(/\*\*/g, '');
+  const cells = text.split(/\t|\s*[|｜]\s*/).map(c => c.trim()).filter(Boolean);
+  const label = text.match(SHOT_NO), time = TIME_ANY.test(text);
+  const no = label ? toNum(label[1] || label[2]) : cells.length > 2 && /^0*\d{1,3}$/.test(cells[0]) ? +cells.shift() : 0;
+  const parts = cells.flatMap(c => Object.values(splitLabels(c.replace(SHOT_NO, ' ').replace(TIME_ANY, ' ').replace(/^[\s：:.、,，\-–—]+/, ''))).flatMap(v => v.split('\n'))).map(norm).filter(Boolean);
+  return { no, time, parts };
+}
+return { readLine, parseInput, applyBrand: applyBrandPresetToWorkOrder, buildAssets: buildAssetsSummaryFromStoryboard };
 })();
