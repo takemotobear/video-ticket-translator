@@ -6,7 +6,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.5.0', UPDATED = '2026-12-11';
+const VERSION = '1.6.0', UPDATED = '2026-12-11';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -329,7 +329,8 @@ function rowsHtml() {
   const status = { todo: r => r.todo > 0, done: r => !r.todo, late: r => dues(r).some(g => g.date < t && !S.cfg.dueDone?.[dues(r).length > 1 ? r.id + '|' + g.date : r.id]), nodue: r => !dues(r).length };
   const l = S.list.filter(r => { const p = proj(r); return (!S.lf || p.lang === S.lf) && (!f.proj || p.name === f.proj) && (!f.st || status[f.st](r)) && (!f.need || r.need?.includes(f.need)) && (!q || (r.title + r.vids + p.name + p.lang).toLowerCase().includes(q)); });
   if (!l.length) return `<p class="mute">${S.list.length ? '找不到符合的工單，試試清掉搜尋或篩選條件。' : '還沒有工單。轉換過的工單會自動存在這裡。'}</p>`;
-  const row = r => `<div class="row"><button data-act="open" data-arg="${r.id}"><b>${esc(nice(r.title))}</b><span class="sm mute">${r.n} 支影片${r.dues?.length > 1 ? '，交期 ' + esc(r.dues.map(x => x.date.slice(5).replace('-', '/')).join('、')) : r.due ? '，交期 ' + esc(r.due) : ''}${r.todo ? `，<span style="color:var(--bad)">${r.todo} 項待確認</span>` : ''}，${new Date(r.at).toLocaleDateString('zh-TW')} 更新</span></button><span class="b">${btn('editOrder', '編輯', 'xs', r.id)}${btn('pin', r.pin ? '取消釘選' : '釘選', 'xs', r.id)}${btn('del', '刪除', 'xs bad', r.id)}</span></div>`;
+  const subs = r => r.n > 1 && r.subs ? `<div class="subs" role="group" aria-label="子分頁">${r.subs.map((t, i) => `<button type="button" data-act="openSub" data-arg="${r.id},${i}"><b class="num">${pad(i + 1)}</b>${esc(split(t)[0])}</button>`).join('')}</div>` : '';
+  const row = r => `<div class="rw"><div class="row"><button data-act="open" data-arg="${r.id}"><b>${esc(nice(r.title))}</b><span class="sm mute">${r.n} 支影片${r.dues?.length > 1 ? '，交期 ' + esc(r.dues.map(x => x.date.slice(5).replace('-', '/')).join('、')) : r.due ? '，交期 ' + esc(r.due) : ''}${r.todo ? `，<span style="color:var(--bad)">${r.todo} 項待確認</span>` : ''}，${new Date(r.at).toLocaleDateString('zh-TW')} 更新</span></button><span class="b">${btn('editOrder', '編輯', 'xs', r.id)}${r.n > 1 ? btn('splitDlg', '拆分', 'xs', r.id) : ''}${btn('pin', r.pin ? '取消釘選' : '釘選', 'xs', r.id)}${btn('del', '刪除', 'xs bad', r.id)}</span></div>${subs(r)}</div>`;
   if (f.sort !== 'recent') {
     const by = { due: (a, b) => (dues(a)[0]?.date || '9999').localeCompare(dues(b)[0]?.date || '9999'), todo: (a, b) => b.todo - a.todo, name: (a, b) => nice(a.title).localeCompare(nice(b.title), 'zh-Hant') }[f.sort];
     return `<div class="rows">${[...l].sort(by).map(row).join('')}</div>`;
@@ -354,7 +355,7 @@ function home() {
   const langs = Safe.LANGS.filter(x => S.list.some(r => proj(r).lang === x)); if (!langs.includes(S.lf)) S.lf = '';
   return `<section class="page"><header class="site"><img src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt=""><div><h1>影片工單翻譯蒟蒻</h1><p class="sm mute">把各種格式的影片工單轉成統一的分鏡頁，檔案只在你的瀏覽器裡處理。</p></div></header>
     <div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">支援 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB）與備份 .json（上限 300 MB），可一次多個。檔案只在這台裝置處理，不會上傳。靠關鍵字、時間碼和表格判讀，寫法差很多時請對照原檔。<button type="button" class="more3" data-act="about">怎麼判讀、圖片支援</button></span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}${btn('sampleFile', '下載範例檔')}</div></div>
-    <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
+    <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length > 1 ? btn('mergeDlg', '整併工單') : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
     ${S.list.length ? libFilters() : ''}
     <div id="rows">${rowsHtml()}</div>
     <footer class="foot"><span>影片工單翻譯蒟蒻 v${VERSION}</span><span>資料只存在這台裝置的瀏覽器</span><button type="button" data-act="about">說明與常見問題</button><a href="https://github.com/takemotobear/video-ticket-translator" target="_blank" rel="noopener noreferrer">原始碼（GPLv3）</a></footer></section>`;
@@ -388,6 +389,17 @@ function center(sel) {
 }
 let byKey = false;
 addEventListener('keydown', () => byKey = true, true); addEventListener('pointerdown', () => byKey = false, true);
+// 單格換鏡：舊圖滑出、新圖滑入，其他版面停在原位
+function slideShot(old, d) {
+  const f = $('.stage .frame'), cur = f?.querySelector('img,.noimg');
+  if (!old || !cur || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const layer = el => { const x = document.createElement('div'); x.className = 'sl'; x.append(el); return x; };
+  const out = layer(old), inn = layer(cur), o = { duration: 320, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'both' };
+  f.classList.add('sliding'); f.prepend(inn, out);
+  inn.animate([{ transform: `translateX(${d * 100}%)` }, { transform: 'none' }], o);
+  out.animate([{ transform: 'none' }, { transform: `translateX(${-d * 100}%)` }], o);
+  setTimeout(() => { out.remove(); inn.replaceWith(cur); f.classList.remove('sliding'); }, o.duration + 30);
+}
 function render(keep) {
   const had = byKey && $('#app').contains(document.activeElement) && document.activeElement, key = had && focusKey(had);
   const app = $('#app'), old = $('.stage .page')?.scrollTop, oldV = $('.ptree')?.scrollTop, inOrder = S.view === 'order' && S.doc;
@@ -400,13 +412,20 @@ function render(keep) {
       <div class="stage">${pageHtml(S.page, v, S.vi)}</div>
       ${S.show ? `<div class="pager">${turn(-1, !at, '上一頁')}<span class="num">${at + 1} / ${pg.length}</span>${turn(1, at >= pg.length - 1, '下一頁')}${btn('show', '結束簡報', 'xs')}</div>` : ''}`;
   } else main = `<div class="stage" style="padding:16px">${S.view === 'cal' ? calHtml() : home()}</div>`;
+  // 前後兩次都是同一支影片的單格、但換了一鏡
+  const was = S.cell, n = inOrder && isShot(S.page) ? +S.page.split(':')[1] : -1;
+  S.cell = n < 0 ? null : { key: (S.row?.id || '') + '/' + S.vi, i: n, shot: V().storyboard[n] };
+  const flip = was && S.cell && was.key === S.cell.key && was.i !== n && was.shot !== S.cell.shot;
+  const from = flip && $('.stage .frame :is(img,.noimg)')?.cloneNode(true), at0 = flip && [app.scrollTop, scrollY];
   app.innerHTML = `<a class="skip" href="#main" data-act="skip">跳到主要內容</a><aside class="rail"><div class="logo">${LOGO}影片工單翻譯蒟蒻</div>${S.ro ? '' : `<button class="imp" data-act="import">${svg(ICON.up)}匯入工單</button><button class="lib${S.view === 'home' ? ' on' : ''}"${S.view === 'home' ? ' aria-current="page"' : ''} data-act="home"><span>${svg(ICON.lib)}工單庫</span><span class="num">${S.list.length}</span></button><button class="lib cal${S.view === 'cal' ? ' on' : ''}"${S.view === 'cal' ? ' aria-current="page"' : ''} data-act="cal"><span>${svg(ICON.cal)}日曆與提醒</span><span class="num calbadge"${alerts().length ? '' : ' hidden'}>${alerts().length}</span></button>`}<button type="button" class="helpb" data-act="tourOpen" aria-label="開啟新手導覽" title="新手導覽">？</button>
     ${sideTree(inOrder)}
 <button type="button" class="about" data-act="about">說明與常見問題</button>
 <p class="priv">${svg(ICON.lock)}<span>${S.ro ? '這是離線單檔，內容都在本頁內，不會連到網路。' : '所有檔案只在這台電腦的瀏覽器內讀取與儲存，不會上傳到任何伺服器。'}</span></p></aside><div class="split" role="separator" aria-orientation="vertical" aria-label="調整側欄寬度：左右方向鍵微調，Enter 或雙擊恢復預設" title="左右拖移調整側欄寬度，雙擊恢復預設" tabindex="0"></div><main class="main" id="main" tabindex="-1">${main}</main>`;
   if (keep && old) $('.stage .page').scrollTop = old;
   if (oldV && $('.ptree')) $('.ptree').scrollTop = oldV;
-  const pk = S.view + (S.row?.id || '') + S.vi + S.page; if (pk !== S.pk) { S.pk = pk; $('.stage .page')?.classList.add('enter'); app.scrollTop = 0; }
+  const pk = S.view + (S.row?.id || '') + S.vi + S.page;
+  if (flip) { S.pk = pk; const p = $('.stage .page'); if (p) p.scrollTop = old || 0; app.scrollTop = at0[0]; scrollTo(scrollX, at0[1]); slideShot(from, n > was.i ? 1 : -1); }
+  else if (pk !== S.pk) { S.pk = pk; $('.stage .page')?.classList.add('enter'); app.scrollTop = 0; }
   center('.tabs'); center('.strip'); tourDraw(); showUsage(); splitAria();
   if (key) refocus(key);
 }
@@ -424,10 +443,10 @@ function fixOldSample(doc) {
 // 舊版存的工單列沒有逐支影片的交期，開啟時補算一次（只補 dues，不動更新時間）
 async function backfillDues() {
   let ch = false;
-  for (const r of [...S.list]) { if (r.dv === 4) continue; try { const doc = await getDoc(r.id); if (!doc) continue; fixOldSample(doc); const row = { ...rowOf(r.id, doc, r), at: r.at }; await Store.save(row, doc); S.list = S.list.map(x => x.id === r.id ? row : x); ch = true; } catch {} }
+  for (const r of [...S.list]) { if (r.dv === 5) continue; try { const doc = await getDoc(r.id); if (!doc) continue; fixOldSample(doc); const row = { ...rowOf(r.id, doc, r), at: r.at }; await Store.save(row, doc); S.list = S.list.map(x => x.id === r.id ? row : x); ch = true; } catch {} }
   if (ch) { render(true); tick(); }
 }
-const rowOf = (id, doc, old = {}) => ({ ...old, id, title: doc.meta.batchTitle, proj: doc.meta.project || '', lang: doc.meta.lang || '', game: doc.meta.gameName, n: doc.videos.length, vids: doc.videos.map(v => v.code + v.title).join(' '), due: doc.videos[0].delivery.dueDate.value, dues: dueGroups(doc), dv: 4, need: [...new Set(doc.videos.flatMap(todo))], todo: doc.videos.reduce((a, v) => a + todo(v).length, 0), at: Date.now() });
+const rowOf = (id, doc, old = {}) => ({ ...old, id, title: doc.meta.batchTitle, proj: doc.meta.project || '', lang: doc.meta.lang || '', game: doc.meta.gameName, n: doc.videos.length, subs: doc.videos.map(v => v.title), vids: doc.videos.map(v => v.code + v.title).join(' '), due: doc.videos[0].delivery.dueDate.value, dues: dueGroups(doc), dv: 5, need: [...new Set(doc.videos.flatMap(todo))], todo: doc.videos.reduce((a, v) => a + todo(v).length, 0), at: Date.now() });
 let timer = 0;
 function dirty() { if (S.ro || !S.row || S.row.demo) return; clearTimeout(timer); timer = setTimeout(flush, 500); H.touched = true; clearTimeout(H.t); H.t = setTimeout(commit, 600); undoState(); }
 /* 復原與版本紀錄。圖片很大，快照裡只放代號 */
@@ -484,6 +503,25 @@ async function addDoc(doc, fresh) {
   const row = rowOf(newId(), doc); await Store.save(row, doc); S.list.push(row);
   return { row, doc };
 }
+/* ---------- 整併與拆分：一份工單的每支影片就是一個子分頁 ---------- */
+function mergeDocs(docs, name) {
+  const all = k => [...new Set(docs.flatMap(d => d.meta[k] || []))], notes = d => d.meta.sharedNotes || [];
+  const same = docs.every(d => JSON.stringify(notes(d)) === JSON.stringify(notes(docs[0])));
+  // 各份的共通備註不一樣時，跟著自己的子分頁走，才不會混在一起
+  const videos = docs.flatMap(d => structuredClone(d.videos).map(v => (same ? v : { ...v, notes: [...new Set([...v.notes, ...notes(d)])] })));
+  const first = k => docs.map(d => d.meta[k]).find(Boolean) || '';
+  return { schemaVersion: '1.0', meta: { ...docs[0].meta, batchTitle: name, project: first('project'), sharedNotes: same ? notes(docs[0]) : [], warnings: all('warnings'), unparsed: all('unparsed').slice(0, 80), sourceFile: docs.map(d => d.meta.sourceFile).filter(Boolean).join('、') }, videos };
+}
+// 交期在日曆上的「已完成 / 已移除」記號跟著搬到新的工單
+function moveDueFlags(from, to) {
+  const key = (r, date) => (r.dues.length > 1 ? r.id + '|' + date : r.id);
+  for (const m of ['dueDone', 'dueHide']) {
+    const on = new Set(from.flatMap(r => (r.dues || []).filter(g => S.cfg[m]?.[key(r, g.date)]).map(g => g.date)));
+    for (const r of to) for (const g of r.dues || []) if (on.has(g.date)) (S.cfg[m] ||= {})[key(r, g.date)] = true;
+  }
+}
+const checked = () => [...document.querySelectorAll('dialog input[type=checkbox]:checked')].map(x => x.value);
+const pickRow = (value, title, note) => `<label class="o"><input type="checkbox" value="${value}"><span><b>${esc(title)}</b><br><span class="sm mute">${esc(note)}</span></span></label>`;
 function show(o) { Object.assign(S, { view: 'order', row: o.row, doc: o.doc, vi: 0, page: 'overview', edit: false }); histStart(); render(); }
 async function leave() { if (S.doc) endEdit(); await flush(); }
 
@@ -847,6 +885,51 @@ const A = {
     if (!r.doc.videos.some(v => v.storyboard.length)) return toast('沒有讀到可用的內容，請確認貼上的文字');
     const o = await addDoc(r.doc, true); A.close(); show(o); resultDlg([summaryOf('貼上的文字', o.doc)], [], []);
   },
+  async openSub(a) { const [id, i] = a.split(','); await A.open(id); if (S.row?.id === id) { S.vi = +i; render(); } },
+  mergeDlg() {
+    dlg(`<h2>整併工單</h2><p class="sm">勾選要放在一起的工單（至少 2 份）。整併後變成一份工單，每支腳本是裡面的一個子分頁，之後可以再用「拆分」分開。</p><div class="pickl">${[...S.list].sort((a, b) => b.at - a.at).map(r => pickRow(r.id, nice(r.title), `${proj(r).name}，${r.n} 支影片`)).join('')}</div><label class="fl"><span>整併後的名稱（可不填，預設用第一份的名稱）</span><input class="in" id="mname" placeholder="例如：十週年尾牙影片"></label><div class="e">${btn('mergeGo', '整併', 'go')}</div>`);
+  },
+  async mergeGo() {
+    const ids = checked(); if (ids.length < 2) return toast('請至少勾選 2 份工單');
+    const name = $('#mname').value.trim();
+    await leave();
+    const rows = ids.map(id => S.list.find(r => r.id === id)), docs = [];
+    for (const r of rows) { const d = await getDoc(r.id); if (!d) return toast(`找不到「${nice(r.title)}」，沒有整併`); docs.push(d); }
+    if (docs.reduce((n, d) => n + d.videos.length, 0) > 200) return toast('一份工單最多 200 支影片，請少選幾份');
+    let made;
+    try { made = await addDoc(mergeDocs(docs, name || nice(rows[0].title))); } catch (e) { return toast('整併失敗：' + e.message + '，原本的工單沒有變動'); }
+    const { row } = made;
+    if (rows.some(r => r.pin)) { row.pin = true; await Store.save(row); }
+    moveDueFlags(rows, [row]);
+    for (const x of S.rem) if (ids.includes(x.oid)) x.oid = row.id;
+    await saveRem();
+    // 新的一份存好了才移除原本的
+    for (const id of ids) { await Store.del(id); await Store.set('ver:' + id, []); }
+    S.list = S.list.filter(r => !ids.includes(r.id));
+    if (ids.includes(S.row?.id)) S.row = S.doc = null;
+    A.close(); render(); tick(); toast(`已整併成 1 份，共 ${row.n} 個子分頁`);
+  },
+  async splitDlg(id) {
+    await leave();
+    const doc = await getDoc(id); if (!doc) return toast('找不到這份工單');
+    dlg(`<h2>拆分工單</h2><p class="sm">勾選要拆出去的子分頁，勾選的會一起搬到一份新工單，其餘留在原本這份。</p><div class="pickl">${doc.videos.map((v, i) => pickRow(i, `${pad(i + 1)}　${v.title}`, `${v.storyboard.length} 鏡`)).join('')}</div><label class="fl"><span>新工單的名稱（可不填，預設用拆出的第一支名稱）</span><input class="in" id="sname"></label><div class="e">${btn('splitGo', '拆出去', 'go', id)}</div>`);
+  },
+  async splitGo(id) {
+    const picked = checked().map(Number), name = $('#sname').value.trim();
+    const old = S.list.find(r => r.id === id), doc = await getDoc(id); if (!old || !doc) return toast('找不到這份工單');
+    if (!picked.length) return toast('請勾選要拆出去的子分頁');
+    if (picked.length === doc.videos.length) return toast('至少要留一個子分頁在原本的工單');
+    const out = doc.videos.filter((v, i) => picked.includes(i));
+    let made;
+    try { made = await addDoc({ schemaVersion: '1.0', meta: { ...doc.meta, batchTitle: name || out[0].title, warnings: [], unparsed: [] }, videos: structuredClone(out) }); } catch (e) { return toast('拆分失敗：' + e.message + '，原本的工單沒有變動'); }
+    // 新的一份存好了才從原本的移除
+    const rest = Safe.doc({ ...doc, videos: doc.videos.filter((v, i) => !picked.includes(i)) }), row = { ...rowOf(id, rest, old), at: old.at };
+    await Store.save(row, rest);
+    S.list = S.list.map(r => r.id === id ? row : r);
+    moveDueFlags([old], [row, made.row]); await saveRem();
+    if (S.row?.id === id) S.row = S.doc = null;
+    A.close(); render(); tick(); toast(`已把 ${out.length} 個子分頁拆成新工單`);
+  },
   async pin(a) { const r = S.list.find(x => x.id === a); r.pin = !r.pin; await Store.save(r); render(true); },
   async del(a) {
     const r = S.list.find(x => x.id === a);
@@ -942,7 +1025,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);
