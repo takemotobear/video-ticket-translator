@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WavtZX4eWVtbHpeOEHHEmgWaKDRfYnMlKalOeNv4U2o='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OccIKry2SfTRlH/7qYk6+bpm4pQ9/4zWbCt3M0Ilyic='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <title>影片工單翻譯蒟蒻</title><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJrYiIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM1YjdiZmYiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzdjNGRlZSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U0NTViNSIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJraiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiNmZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNkZmQyZmYiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxOCIgZmlsbD0idXJsKCNrYikiLz48cGF0aCBkPSJNMjIgMTNoMjBjNC42IDAgNy40IDIuNCA4LjEgNi44bDMgMTguNGMuOSA1LjQtMi4zIDkuMy03LjYgOS4zSDMxbC04LjYgNy4yYy0xLjIgMS0yLjkuMS0yLjctMS40bC44LTUuOGgtMmMtNS4zIDAtOC41LTMuOS03LjYtOS4zbDMtMTguNGMuNy00LjQgMy41LTYuOCA4LjEtNi44eiIgZmlsbD0idXJsKCNraikiLz48cGF0aCBkPSJNMTkuNiAyMC4yYy4zLTEuNiAxLjMtMi40IDIuOS0yLjRoOS4yIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI3LjIgMjQuNmMwLTEuOSAyLTMuMSAzLjctMi4xbDkuNCA1LjZjMS42IDEgMS42IDMuMiAwIDQuMmwtOS40IDUuNmMtMS43IDEtMy43LS4yLTMuNy0yLjF6IiBmaWxsPSIjNmQ0YWVjIi8+PGcgZmlsbD0iI2E3OGJmYSI+PGNpcmNsZSBjeD0iMjAiIGN5PSIzNSIgcj0iMS41Ii8+PGNpcmNsZSBjeD0iMjMiIGN5PSI0MSIgcj0iMS4xIi8+PGNpcmNsZSBjeD0iNDUiIGN5PSI0MCIgcj0iMS41Ii8+PGNpcmNsZSBjeD0iNDQiIGN5PSIyMC41IiByPSIxLjEiLz48L2c+PC9zdmc+"><style>
 /* 色票：Primary #6366F1、Secondary #A855F7、Tertiary #EC4899、Accent #F59E0B、Neutral #F3F4F6 */
@@ -1888,6 +1888,35 @@ function mergeSame(list) {
   return out;
 }
 
+// 「AI 指示」章節裡帶編號（id）的卡片或表格列 → 提示詞。分鏡裡連到 #編號 時放進那一鏡
+const promptsIn = h => [...h.matchAll(/<div\s+class=["']prompt["'][\s\S]*?<b>([\s\S]*?)<\/b>\s*<pre\b[^>]*>([\s\S]*?)<\/pre>/gi)].map(m => ({ label: oneLine(m[1]), slot: /靜幀|首幀|圖生圖/.test(oneLine(m[1])) ? 'firstFrame' : 'img2vid', text: stripHtml(m[2]).trim() }));
+function promptMap(sections) {
+  const map = {};
+  for (const sec of sections) {
+    const common = promptsIn(sec).filter(p => /通用/.test(p.label));
+    for (const chunk of sec.split(/(?=<(?:div|tr)\b[^>]*\bid=["'])/i)) {
+      const m = chunk.match(/^<(div|tr)\b[^>]*\bid=["']([^"']+)["']/i);
+      if (!m) continue;
+      // 卡片到下一個小標為止（卡片自己的小標算在內）
+      const own = m[1].toLowerCase() === 'tr' ? common : promptsIn(chunk.split(/(?=<h3\b)/i).slice(0, 2).join(''));
+      if (own.length) map[m[2]] = own;
+    }
+  }
+  return map;
+}
+function addPrompts(shot, list) {
+  for (const p of list) if (p.text && !shot.aiPrompt[p.slot].includes(p.text)) shot.aiPrompt[p.slot] = [shot.aiPrompt[p.slot], p.text].filter(Boolean).join('\n\n');
+}
+// 沒有 Resize 欄位時，撿出提到其他尺寸要怎麼裁、怎麼排的句子
+const resizeLines = lines => [...new Set(lines.flatMap(t => String(t).split(/(?<=。)|\n/)).map(t => t.trim()).filter(t => /9:16|16:9|1:1|4:5|直式|橫式|其他尺寸/.test(t) && /裁切|加框|套框|滿版|版型|延伸背景|沿用[^。]*結構/.test(t) && /[。，；]/.test(t)))].join('\n');
+// 分鏡備註裡寫的按鈕字樣
+const ctaWords = shots => [...new Set(shots.flatMap(s => [...(s.visual + '\n' + s.specialNote).matchAll(/(?:按鈕|CTA)\s*(?:字樣|文字|文案)\s*[「『]([^」』]+)[」』]/g)].map(m => m[1])))].join('、');
+function boardType(shots, text) {
+  const kinds = shots.map(s => s.sourceKind);
+  if (kinds.includes('ai')) return kinds.includes('gameplay') ? 'AI 創意＋實機剪輯' : inferProductionType(text);
+  return kinds.includes('gameplay') ? '實機錄屏剪輯' : inferProductionType(text);
+}
+
 function parseSectionHtml(htmlText, fileName, brand) {
   const bDef = (brand && brand.defaults) || {};
   const html = cleanHtml(htmlText);
@@ -1899,6 +1928,7 @@ function parseSectionHtml(htmlText, fileName, brand) {
   const header = (html.match(/<header\b[\s\S]*?<\/header>/i) || [])[0];
   const heading = s => oneLine(((s.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i) || [])[1] || '').replace(/<span\b[\s\S]*?<\/span>/gi, ''));
   const hasBoard = s => (s.match(/<table\b[\s\S]*?<\/table>/gi) || []).some(isBoardTable);
+  const aiCards = promptMap(sections.filter(s => !hasBoard(s)));
 
   // 不是影片的章節：共通規格、清單、指示。整理成共通備註，認得的欄名帶進交付規格
   const sharedNotes = [], shared = {}, rules = [];
@@ -1975,7 +2005,7 @@ function parseSectionHtml(htmlText, fileName, brand) {
         const other = row.cells.map((c, i) => (!kinds[i] && oneLine(c.html) ? `${heads[i] || '其他'}：${oneLine(c.html)}` : '')).filter(Boolean);
         const tc = get('tc'), visual = [get('vis'), get('desc')].filter(Boolean).join('\n');
         const timed = tc.match(TIME_ANY) || tc.match(TIME_LEAD);
-        const img = cells('mat').concat(cells('vis')).map(c => (c.html.match(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/i) || [])[1]).find(Boolean);
+        const pics = cells('mat').concat(cells('vis')).flatMap(c => [...c.html.matchAll(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/gi)].map(m => dataBytes(m[1]))).filter(Boolean);
         const kindText = visual + get('note') + assets.map(a => a.label).join(' ');
         const starts = cells('mat').flatMap(c => oneLine(c.html).match(/起始畫面\s*[A-Z]\d{2}(?:\s*\d{1,2}:\d{2})?/g) || []);
         storyboard.push({
@@ -1984,37 +2014,49 @@ function parseSectionHtml(htmlText, fileName, brand) {
           sourceKind: /尾卡|LOGO/i.test(visual) ? 'endcard' : /(?<![A-Za-z])AI(?![A-Za-z])/.test(kindText) ? 'ai' : assets.some(a => a.path) ? 'gameplay' : 'tbd',
           visual, voiceoverText: [get('vo'), script.vo].filter(Boolean).join('\n'), subtitleText: [get('sub'), script.sub].filter(Boolean).join('\n'),
           audioCue: get('snd'), specialNote: [get('note'), script.zh, ...starts, ...other].filter(Boolean).join('\n'),
-          aiPrompt: { firstFrame: '', img2vid: '' }, assets, ...(img && dataBytes(img) ? { pic: dataBytes(img) } : {})
+          aiPrompt: { firstFrame: '', img2vid: '' }, assets, ...(pics.length ? { pic: pics[0] } : {}), ...(pics.length > 1 ? { morePics: pics.slice(1) } : {})
         });
+        for (const m of row.cells.map(c => c.html).join('').matchAll(/href=["']#([^"']+)["']/gi)) if (aiCards[m[1]]) addPrompts(storyboard[storyboard.length - 1], aiCards[m[1]]);
       }
       const added = storyboard.slice(from), flat = t => String(t).replace(/[\s秒s]/gi, '').replace(/[–—‒~～]/g, '-');
       if (added.every(s => !s.voiceoverText)) for (const s of added) s.voiceoverText = voScript.find(x => flat(x.time) === flat(s.timecode))?.text || '';
       voScript = [];
     }
 
+    // 影片章節裡直接寫的 AI 提示詞：小標有秒數範圍（0–7.6s）時，放進範圍內的 AI 鏡
+    for (const block of body.split(/(?=<h3\b)/i)) {
+      const range = oneLine((block.match(/<h3\b[\s\S]*?<\/h3>/i) || [''])[0]).match(/(\d+(?:\.\d+)?)\s*[–—\-~～]\s*(\d+(?:\.\d+)?)\s*(?:s|秒)/i);
+      if (!range) continue;
+      const list = promptsIn(block);
+      for (const s of storyboard) { const at = parseFloat(s.timecode); if (s.sourceKind === 'ai' && at >= +range[1] && at < +range[2]) addPrompts(s, list); }
+    }
+    const ratio = resizeLines([...specialRequirements, ...notes]);
     const dueRaw = blankCell(due) || shared.dueDate || '', date = dueRaw.match(/(20\d\d)\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
     const delivery = {
       ...buildGenericDelivery('', bDef),
       specs: makeField(blankCell(specs) || shared.specs, bDef.specs), namingRule: makeField(blankCell(naming), bDef.namingRule),
       rating: makeField(own.rating || shared.rating, bDef.rating), copyright: makeField(own.copyright || shared.copyright, bDef.copyright, bDef.copyrightMissingHint),
-      logo: makeField(own.logo || shared.logo, bDef.logo), endcard: makeField(own.endcard || shared.endcard, bDef.endcard), cta: makeField(own.cta || shared.cta, bDef.cta),
-      ...(own.frame && { frame: makeField(own.frame) }), ...(own.resizeRule && { resizeRule: makeField(own.resizeRule) }),
+      logo: makeField(own.logo || shared.logo, bDef.logo), endcard: makeField(own.endcard || shared.endcard, bDef.endcard), cta: makeField(own.cta || shared.cta || ctaWords(storyboard), bDef.cta),
+      ...(own.frame && { frame: makeField(own.frame) }), ...((own.resizeRule || ratio) && { resizeRule: makeField(own.resizeRule || ratio) }),
       dueDate: date ? makeField(`${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}`) : makeField('', '', dueRaw ? '工單寫：' + dueRaw : '原始工單未填交付日期，請確認')
     };
     const audioSubtitle = analyzeAudioSubtitle(/無口播|無旁白/.test(head) ? '無旁白' : '', storyboard, '');
     return {
       id: `v${vi + 1}`, code: cm ? cm[1] : `V${vi + 1}`, title: cm && cm[2] ? cm[2] : head, priority: /★/.test(head) ? '★ 頭部優先' : '一般',
-      productionType: inferProductionType(sec), duration: duration || '未標註', summary: name || head, audioSubtitle, storyboard,
+      productionType: boardType(storyboard, sec), duration: duration || '未標註', summary: name || head, audioSubtitle, storyboard,
       assetsSummary: buildAssetsSummaryFromStoryboard(storyboard, []), delivery, localizeTable: [], specialRequirements,
       complianceAlerts: rules.map(text => ({ level: 'warning', category: '注意事項', text })), notes
     };
   });
 
+  const script = videos.flatMap(v => v.storyboard.map(s => s.voiceoverText + s.subtitleText)).join('');
+  const japanese = (script.match(/[\u3040-\u30ff]/g) || []).length > script.length * 0.2;
+
   return {
     schemaVersion: '1.0',
     meta: {
       batchTitle: title, project, sourceFile: fileName, sourceType: 'html', parserMode: 'rule', convertedAt: new Date().toISOString(), brandId: brand ? brand.id : 'unknown',
-      gameName: brand ? brand.displayName : '未標註', marketLanguage: brand ? brand.market : '繁體中文', campaign: '', dueDate: '', sharedNotes, warnings: []
+      gameName: brand ? brand.displayName : '未標註', marketLanguage: brand ? brand.market : japanese ? '日文' : '繁體中文', campaign: '', dueDate: '', sharedNotes, warnings: []
     },
     videos
   };
@@ -3712,7 +3754,16 @@ async function place(doc, found, toJpeg) {
   const bad = () => { stat.skipped['瀏覽器無法解碼'] = (stat.skipped['瀏覽器無法解碼'] || 0) + 1; };
   const encode = p => toJpeg(p.imageData || new Blob([p.bytes], { type: p.type }));
   // 解析器依版面已經對好的先放
-  for (const s of shots) if (s.pic) try { s.image = await encode(s.pic); used.set(sig(s.pic.bytes), (used.get(sig(s.pic.bytes)) || 0) + 1); stat.got++; stat.placed++; } catch {}
+  const mark = p => used.set(sig(p.bytes), (used.get(sig(p.bytes)) || 0) + 1);
+  for (const s of shots) if (s.pic) try { s.image = await encode(s.pic); mark(s.pic); stat.got++; stat.placed++; } catch {}
+  // 一鏡有好幾張圖：第一張放進分鏡，其餘放到「同一支影片」的未對應圖片，標明是哪一鏡的
+  for (const v of doc.videos) for (const [i, s] of v.storyboard.entries()) {
+    for (const p of s.morePics || []) try {
+      const image = await encode(p); mark(p); stat.got++; stat.loose++;
+      (v.extraImages ||= []).push({ image, from: `第 ${i + 1} 鏡 ${s.timecode} 的其他圖` });
+    } catch { bad(); }
+    delete s.morePics;
+  }
   for (const p of found.list) {
     const key = p.bytes && sig(p.bytes);
     if (key && used.get(key)) { used.set(key, used.get(key) - 1); continue; }
@@ -3983,7 +4034,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.13.0', UPDATED = '2026-12-11';
+const VERSION = '1.13.1', UPDATED = '2026-12-11';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -5215,7 +5266,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：分章節的 HTML 工單判讀修正：日文腳本的市場語言標為日文；備註裡寫的各尺寸裁法與按鈕字樣會帶進交付規格；一鏡多張圖時，其餘的圖放到該支影片的「未對應圖片」；AI 提示詞放進引用它的分鏡。要重新匯入原檔才會套用。1.13.0：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);

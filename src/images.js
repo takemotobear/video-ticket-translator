@@ -119,7 +119,16 @@ async function place(doc, found, toJpeg) {
   const bad = () => { stat.skipped['瀏覽器無法解碼'] = (stat.skipped['瀏覽器無法解碼'] || 0) + 1; };
   const encode = p => toJpeg(p.imageData || new Blob([p.bytes], { type: p.type }));
   // 解析器依版面已經對好的先放
-  for (const s of shots) if (s.pic) try { s.image = await encode(s.pic); used.set(sig(s.pic.bytes), (used.get(sig(s.pic.bytes)) || 0) + 1); stat.got++; stat.placed++; } catch {}
+  const mark = p => used.set(sig(p.bytes), (used.get(sig(p.bytes)) || 0) + 1);
+  for (const s of shots) if (s.pic) try { s.image = await encode(s.pic); mark(s.pic); stat.got++; stat.placed++; } catch {}
+  // 一鏡有好幾張圖：第一張放進分鏡，其餘放到「同一支影片」的未對應圖片，標明是哪一鏡的
+  for (const v of doc.videos) for (const [i, s] of v.storyboard.entries()) {
+    for (const p of s.morePics || []) try {
+      const image = await encode(p); mark(p); stat.got++; stat.loose++;
+      (v.extraImages ||= []).push({ image, from: `第 ${i + 1} 鏡 ${s.timecode} 的其他圖` });
+    } catch { bad(); }
+    delete s.morePics;
+  }
   for (const p of found.list) {
     const key = p.bytes && sig(p.bytes);
     if (key && used.get(key)) { used.set(key, used.get(key) - 1); continue; }

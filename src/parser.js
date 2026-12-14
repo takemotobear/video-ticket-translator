@@ -845,6 +845,35 @@ function mergeSame(list) {
   return out;
 }
 
+// 「AI 指示」章節裡帶編號（id）的卡片或表格列 → 提示詞。分鏡裡連到 #編號 時放進那一鏡
+const promptsIn = h => [...h.matchAll(/<div\s+class=["']prompt["'][\s\S]*?<b>([\s\S]*?)<\/b>\s*<pre\b[^>]*>([\s\S]*?)<\/pre>/gi)].map(m => ({ label: oneLine(m[1]), slot: /靜幀|首幀|圖生圖/.test(oneLine(m[1])) ? 'firstFrame' : 'img2vid', text: stripHtml(m[2]).trim() }));
+function promptMap(sections) {
+  const map = {};
+  for (const sec of sections) {
+    const common = promptsIn(sec).filter(p => /通用/.test(p.label));
+    for (const chunk of sec.split(/(?=<(?:div|tr)\b[^>]*\bid=["'])/i)) {
+      const m = chunk.match(/^<(div|tr)\b[^>]*\bid=["']([^"']+)["']/i);
+      if (!m) continue;
+      // 卡片到下一個小標為止（卡片自己的小標算在內）
+      const own = m[1].toLowerCase() === 'tr' ? common : promptsIn(chunk.split(/(?=<h3\b)/i).slice(0, 2).join(''));
+      if (own.length) map[m[2]] = own;
+    }
+  }
+  return map;
+}
+function addPrompts(shot, list) {
+  for (const p of list) if (p.text && !shot.aiPrompt[p.slot].includes(p.text)) shot.aiPrompt[p.slot] = [shot.aiPrompt[p.slot], p.text].filter(Boolean).join('\n\n');
+}
+// 沒有 Resize 欄位時，撿出提到其他尺寸要怎麼裁、怎麼排的句子
+const resizeLines = lines => [...new Set(lines.flatMap(t => String(t).split(/(?<=。)|\n/)).map(t => t.trim()).filter(t => /9:16|16:9|1:1|4:5|直式|橫式|其他尺寸/.test(t) && /裁切|加框|套框|滿版|版型|延伸背景|沿用[^。]*結構/.test(t) && /[。，；]/.test(t)))].join('\n');
+// 分鏡備註裡寫的按鈕字樣
+const ctaWords = shots => [...new Set(shots.flatMap(s => [...(s.visual + '\n' + s.specialNote).matchAll(/(?:按鈕|CTA)\s*(?:字樣|文字|文案)\s*[「『]([^」』]+)[」』]/g)].map(m => m[1])))].join('、');
+function boardType(shots, text) {
+  const kinds = shots.map(s => s.sourceKind);
+  if (kinds.includes('ai')) return kinds.includes('gameplay') ? 'AI 創意＋實機剪輯' : inferProductionType(text);
+  return kinds.includes('gameplay') ? '實機錄屏剪輯' : inferProductionType(text);
+}
+
 function parseSectionHtml(htmlText, fileName, brand) {
   const bDef = (brand && brand.defaults) || {};
   const html = cleanHtml(htmlText);
@@ -856,6 +885,7 @@ function parseSectionHtml(htmlText, fileName, brand) {
   const header = (html.match(/<header\b[\s\S]*?<\/header>/i) || [])[0];
   const heading = s => oneLine(((s.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i) || [])[1] || '').replace(/<span\b[\s\S]*?<\/span>/gi, ''));
   const hasBoard = s => (s.match(/<table\b[\s\S]*?<\/table>/gi) || []).some(isBoardTable);
+  const aiCards = promptMap(sections.filter(s => !hasBoard(s)));
 
   // 不是影片的章節：共通規格、清單、指示。整理成共通備註，認得的欄名帶進交付規格
   const sharedNotes = [], shared = {}, rules = [];
@@ -932,7 +962,7 @@ function parseSectionHtml(htmlText, fileName, brand) {
         const other = row.cells.map((c, i) => (!kinds[i] && oneLine(c.html) ? `${heads[i] || '其他'}：${oneLine(c.html)}` : '')).filter(Boolean);
         const tc = get('tc'), visual = [get('vis'), get('desc')].filter(Boolean).join('\n');
         const timed = tc.match(TIME_ANY) || tc.match(TIME_LEAD);
-        const img = cells('mat').concat(cells('vis')).map(c => (c.html.match(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/i) || [])[1]).find(Boolean);
+        const pics = cells('mat').concat(cells('vis')).flatMap(c => [...c.html.matchAll(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/gi)].map(m => dataBytes(m[1]))).filter(Boolean);
         const kindText = visual + get('note') + assets.map(a => a.label).join(' ');
         const starts = cells('mat').flatMap(c => oneLine(c.html).match(/起始畫面\s*[A-Z]\d{2}(?:\s*\d{1,2}:\d{2})?/g) || []);
         storyboard.push({
@@ -941,37 +971,49 @@ function parseSectionHtml(htmlText, fileName, brand) {
           sourceKind: /尾卡|LOGO/i.test(visual) ? 'endcard' : /(?<![A-Za-z])AI(?![A-Za-z])/.test(kindText) ? 'ai' : assets.some(a => a.path) ? 'gameplay' : 'tbd',
           visual, voiceoverText: [get('vo'), script.vo].filter(Boolean).join('\n'), subtitleText: [get('sub'), script.sub].filter(Boolean).join('\n'),
           audioCue: get('snd'), specialNote: [get('note'), script.zh, ...starts, ...other].filter(Boolean).join('\n'),
-          aiPrompt: { firstFrame: '', img2vid: '' }, assets, ...(img && dataBytes(img) ? { pic: dataBytes(img) } : {})
+          aiPrompt: { firstFrame: '', img2vid: '' }, assets, ...(pics.length ? { pic: pics[0] } : {}), ...(pics.length > 1 ? { morePics: pics.slice(1) } : {})
         });
+        for (const m of row.cells.map(c => c.html).join('').matchAll(/href=["']#([^"']+)["']/gi)) if (aiCards[m[1]]) addPrompts(storyboard[storyboard.length - 1], aiCards[m[1]]);
       }
       const added = storyboard.slice(from), flat = t => String(t).replace(/[\s秒s]/gi, '').replace(/[–—‒~～]/g, '-');
       if (added.every(s => !s.voiceoverText)) for (const s of added) s.voiceoverText = voScript.find(x => flat(x.time) === flat(s.timecode))?.text || '';
       voScript = [];
     }
 
+    // 影片章節裡直接寫的 AI 提示詞：小標有秒數範圍（0–7.6s）時，放進範圍內的 AI 鏡
+    for (const block of body.split(/(?=<h3\b)/i)) {
+      const range = oneLine((block.match(/<h3\b[\s\S]*?<\/h3>/i) || [''])[0]).match(/(\d+(?:\.\d+)?)\s*[–—\-~～]\s*(\d+(?:\.\d+)?)\s*(?:s|秒)/i);
+      if (!range) continue;
+      const list = promptsIn(block);
+      for (const s of storyboard) { const at = parseFloat(s.timecode); if (s.sourceKind === 'ai' && at >= +range[1] && at < +range[2]) addPrompts(s, list); }
+    }
+    const ratio = resizeLines([...specialRequirements, ...notes]);
     const dueRaw = blankCell(due) || shared.dueDate || '', date = dueRaw.match(/(20\d\d)\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
     const delivery = {
       ...buildGenericDelivery('', bDef),
       specs: makeField(blankCell(specs) || shared.specs, bDef.specs), namingRule: makeField(blankCell(naming), bDef.namingRule),
       rating: makeField(own.rating || shared.rating, bDef.rating), copyright: makeField(own.copyright || shared.copyright, bDef.copyright, bDef.copyrightMissingHint),
-      logo: makeField(own.logo || shared.logo, bDef.logo), endcard: makeField(own.endcard || shared.endcard, bDef.endcard), cta: makeField(own.cta || shared.cta, bDef.cta),
-      ...(own.frame && { frame: makeField(own.frame) }), ...(own.resizeRule && { resizeRule: makeField(own.resizeRule) }),
+      logo: makeField(own.logo || shared.logo, bDef.logo), endcard: makeField(own.endcard || shared.endcard, bDef.endcard), cta: makeField(own.cta || shared.cta || ctaWords(storyboard), bDef.cta),
+      ...(own.frame && { frame: makeField(own.frame) }), ...((own.resizeRule || ratio) && { resizeRule: makeField(own.resizeRule || ratio) }),
       dueDate: date ? makeField(`${date[1]}-${date[2].padStart(2, '0')}-${date[3].padStart(2, '0')}`) : makeField('', '', dueRaw ? '工單寫：' + dueRaw : '原始工單未填交付日期，請確認')
     };
     const audioSubtitle = analyzeAudioSubtitle(/無口播|無旁白/.test(head) ? '無旁白' : '', storyboard, '');
     return {
       id: `v${vi + 1}`, code: cm ? cm[1] : `V${vi + 1}`, title: cm && cm[2] ? cm[2] : head, priority: /★/.test(head) ? '★ 頭部優先' : '一般',
-      productionType: inferProductionType(sec), duration: duration || '未標註', summary: name || head, audioSubtitle, storyboard,
+      productionType: boardType(storyboard, sec), duration: duration || '未標註', summary: name || head, audioSubtitle, storyboard,
       assetsSummary: buildAssetsSummaryFromStoryboard(storyboard, []), delivery, localizeTable: [], specialRequirements,
       complianceAlerts: rules.map(text => ({ level: 'warning', category: '注意事項', text })), notes
     };
   });
 
+  const script = videos.flatMap(v => v.storyboard.map(s => s.voiceoverText + s.subtitleText)).join('');
+  const japanese = (script.match(/[\u3040-\u30ff]/g) || []).length > script.length * 0.2;
+
   return {
     schemaVersion: '1.0',
     meta: {
       batchTitle: title, project, sourceFile: fileName, sourceType: 'html', parserMode: 'rule', convertedAt: new Date().toISOString(), brandId: brand ? brand.id : 'unknown',
-      gameName: brand ? brand.displayName : '未標註', marketLanguage: brand ? brand.market : '繁體中文', campaign: '', dueDate: '', sharedNotes, warnings: []
+      gameName: brand ? brand.displayName : '未標註', marketLanguage: brand ? brand.market : japanese ? '日文' : '繁體中文', campaign: '', dueDate: '', sharedNotes, warnings: []
     },
     videos
   };
