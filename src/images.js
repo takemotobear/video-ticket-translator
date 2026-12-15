@@ -60,7 +60,7 @@ function html(text, add, skip) {
   const h = text.replace(/<script\b[\s\S]*?<\/script>/gi, '').replace(/<style\b[\s\S]*?<\/style>/gi, '');
   for (const m of h.matchAll(/<img\b[^>]*>/gi)) {
     const src = (m[0].match(/\bsrc\s*=\s*["']([^"']+)["']/i) || [])[1] || '', d = src.match(/^data:(image\/(?:png|jpe?g|gif|bmp|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
-    if (!d) { skip(/^data:/i.test(src) ? '不支援的圖片格式' : '外部連結或本機路徑的圖片'); continue; }
+    if (!d) { skip(/^data:image\/(?:png|jpe?g|gif|bmp|webp)\b/i.test(src) ? '圖片資料不完整' : /^data:/i.test(src) ? '不支援的圖片格式' : '外部連結或本機路徑的圖片'); continue; }
     let bytes; try { bytes = Uint8Array.from(atob(d[2].replace(/\s/g, '')), c => c.charCodeAt(0)); } catch { skip('圖片資料損壞'); continue; }
     const before = h.slice(0, m.index), row = before.lastIndexOf('<tr'), inRow = row > before.lastIndexOf('</tr>');
     const near = inRow ? plain(h.slice(row, h.indexOf('</tr>', m.index) + 5).replace(/<\/t[dh]>/gi, ' | ')) : plain(before.slice(-300).replace(/^[^<]*>/, '')).slice(-120);
@@ -137,6 +137,9 @@ async function place(doc, found, toJpeg) {
     const s = match(shots, p.near);
     if (s && !s.image) { s.image = img; stat.placed++; } else { (doc.videos[0].extraImages ||= []).push({ image: img, from: p.from || '' }); stat.loose++; }
   }
+  // 已經直接放進分鏡的圖，不算在「超過上限」裡
+  const cap = `超過 ${MAX} 張上限`, left = [...used.values()].reduce((a, n) => a + n, 0);
+  if (stat.skipped[cap] && !(stat.skipped[cap] = Math.max(0, stat.skipped[cap] - left))) delete stat.skipped[cap];
   return stat;
 }
 return { collect, place, match, byName, MAX };

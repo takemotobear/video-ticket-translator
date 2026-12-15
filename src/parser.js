@@ -955,14 +955,14 @@ function parseSectionHtml(htmlText, fileName, brand) {
         const script = splitScript(get('script'));
         const assets = mergeSame(cells('mat').flatMap(c => sectionAssets(c.html, names, nextId))).filter(a => blankCell(a.label));
         // 「分鏡圖」欄只記檔名，圖片另外加
-        // <img src="01.jpg"> 也算：記下檔名，圖片之後拖進來照檔名配；data: 內嵌圖交給圖片擷取
-        const srcs = cells('img').flatMap(c => [...c.html.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map(m => m[1])).filter(x => !/^data:/i.test(x)).map(x => { try { x = decodeURIComponent(x); } catch {} return x.split(/[?#]/)[0].split(/[\\/]/).pop() || ''; });
+        // <img src="01.jpg"> 也算：記下檔名，圖片之後拖進來照檔名配；data: 內嵌圖直接放進這一鏡，data-name 是它原本的檔名（圖壞掉時還能照檔名補）
+        const srcs = cells('img').flatMap(c => [...c.html.matchAll(/<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map(m => m[1])).concat(cells('img').flatMap(c => [...c.html.matchAll(/<img\b[^>]*?\bdata-name\s*=\s*["']([^"']+)/gi)].map(m => m[1]))).filter(x => !/^data:/i.test(x)).map(x => { try { x = decodeURIComponent(x); } catch {} return x.split(/[?#]/)[0].split(/[\\/]/).pop() || ''; });
         for (const n of [...new Set([...get('img').split(/[、；;,，\n]/), ...srcs].map(blankCell))].filter(x => x && !/^(無圖|沒有)$/.test(x))) assets.push({ ...picAsset(n), assetId: nextId() });
         // 認不得的欄位帶著欄名放到特別注意，不丟掉
         const other = row.cells.map((c, i) => (!kinds[i] && oneLine(c.html) ? `${heads[i] || '其他'}：${oneLine(c.html)}` : '')).filter(Boolean);
         const tc = get('tc'), visual = [get('vis'), get('desc')].filter(Boolean).join('\n');
         const timed = tc.match(TIME_ANY) || tc.match(TIME_LEAD);
-        const pics = cells('mat').concat(cells('vis')).flatMap(c => [...c.html.matchAll(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/gi)].map(m => dataBytes(m[1]))).filter(Boolean);
+        const pics = cells('img').concat(cells('mat'), cells('vis')).flatMap(c => [...c.html.matchAll(/<img\b[^>]*\bsrc=["'](data:[^"']+)["']/gi)].map(m => dataBytes(m[1]))).filter(Boolean);
         const kindText = visual + get('note') + assets.map(a => a.label).join(' ');
         const starts = cells('mat').flatMap(c => oneLine(c.html).match(/起始畫面\s*[A-Z]\d{2}(?:\s*\d{1,2}:\d{2})?/g) || []);
         storyboard.push({

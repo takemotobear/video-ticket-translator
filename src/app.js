@@ -17,7 +17,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.14.0', UPDATED = '2026-12-15';
+const VERSION = '1.15.0', UPDATED = '2026-12-15';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
@@ -417,7 +417,7 @@ function home() {
   const langs = Safe.LANGS.filter(x => S.list.some(r => proj(r).lang === x)); if (!langs.includes(S.lf)) S.lf = '';
   return `<section class="page"><header class="site"><img src="data:image/svg+xml,${encodeURIComponent(LOGO)}" alt=""><div><h1>影片工單翻譯蒟蒻</h1><p class="sm mute">把各種格式的影片工單轉成統一的分鏡頁，檔案只在你的瀏覽器裡處理。</p></div></header>
     <div class="drop${S.list.length ? ' mini' : ''}" data-drop><b>把工單拖進來</b><span class="mute">支援 .xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB）與備份 .json（上限 300 MB），可一次多個。圖檔可以和工單一起選，照檔名放到分鏡。檔案只在這台裝置處理，不會上傳。靠關鍵字、時間碼和表格判讀，寫法差很多時請對照原檔。<button type="button" class="more3" data-act="about">怎麼判讀、圖片支援</button></span><div>${btn('import', '選擇檔案', 'go')}${btn('paste', '貼上文字')}${S.list.length ? '' : btn('sample', '看範例')}${btn('sampleFile', '下載範例檔')}</div></div>
-    <details class="aip"${aipOpen() ? ' open' : ''}><summary>工單寫法很不一樣？先請 AI 整理再匯入</summary><div class="aib"><div><ol class="sm"><li>按「複製 AI 整理提示詞」，貼到 ChatGPT、Claude、Gemini 等 AI 工具，最後面接上你的原始工單。</li><li>把 AI 回覆的內容整段複製。</li><li>回到這裡按「貼上文字」貼上，確認每一鏡的欄位後再匯入。</li></ol><p class="sm">一次有<b>好幾支影片</b>就用「HTML 版提示詞」，把 AI 給的程式碼整段貼上即可。</p><p class="sm">要<b>貼網址</b>給 AI 也可以，但只適合公開、以文字為主的網頁：不是每個 AI 都打得開網址，內嵌很多圖的大檔常被截斷。本網站不能用網址匯入。</p><p class="sm">貼上文字<b>帶不了圖片</b>，只會記下每一鏡要放哪個圖檔。匯入後把圖檔（例如 01.jpg、02.jpg）一次拖進工單頁，就會放到對應的分鏡。</p><p class="sm mute">交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。</p></div><div class="acts">${btn('aiPrompt', '複製 AI 整理提示詞', 'go')}${btn('aiPromptHtml', '複製 HTML 版提示詞')}${btn('aiFile', '下載 AI 整理範本')}</div></div></details>
+    <details class="aip"${aipOpen() ? ' open' : ''}><summary>工單寫法很不一樣？先請 AI 整理再匯入</summary><div class="aib"><div><ol class="sm"><li>按「複製 AI 整理提示詞」，貼到 ChatGPT、Claude、Gemini 等 AI 工具，最後面接上你的原始工單。</li><li>把 AI 回覆的內容整段複製。</li><li>回到這裡按「貼上文字」貼上，確認每一鏡的欄位後再匯入。</li></ol><p class="sm">一次有<b>好幾支影片</b>，或想讓 AI <b>連圖片一起包進去</b>，就用「HTML 版提示詞」。AI 給的是 .html 檔就用「選擇檔案」匯入，給的是程式碼就整段貼上。</p><p class="sm">要<b>貼網址</b>給 AI 也可以，但只適合公開、以文字為主的網頁：不是每個 AI 都打得開網址，內嵌很多圖的大檔常被截斷。本網站不能用網址匯入。</p><p class="sm">圖片要 AI <b>能讀附件並執行程式</b>才包得進去，請把原始工單檔案一起上傳。做不到時（以及純文字版）只會記下每一鏡要放哪個圖檔，匯入後把圖檔（例如 01.jpg、02.jpg）一次拖進工單頁，就會放到對應的分鏡。</p><p class="sm mute">交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。</p></div><div class="acts">${btn('aiPrompt', '複製 AI 整理提示詞', 'go')}${btn('aiPromptHtml', '複製 HTML 版提示詞')}${btn('aiFile', '下載 AI 整理範本')}</div></div></details>
     <hr><div class="hd"><h2>工單庫${S.list.length ? `<small>共 ${S.list.length} 份</small>` : ''}</h2><div class="acts">${langs.length > 1 ? `<div class="seg" role="group" aria-label="語系">${['', ...langs].map(x => `<button type="button" class="${S.lf === x ? 'on' : ''}" aria-pressed="${S.lf === x}" data-act="lf" data-arg="${x}">${x || '全部語系'}</button>`).join('')}</div>` : ''}${S.list.length && !S.ro ? btn('dueBulk', '批次改交期') : ''}${S.list.length > 1 ? btn('mergeDlg', '整併工單') : ''}${S.list.length ? btn('backup', '匯出全部工單') : ''}${btn('safety', '資料管理')}</div></div>
     ${S.list.length ? libFilters() : ''}
     <div id="rows">${rowsHtml()}</div>
@@ -624,7 +624,7 @@ function previewDlg(r, input) {
   const shot = (vi, s, i) => { const src = r.sources[vi]?.[i]; return `<fieldset><legend>第 ${i + 1} 鏡</legend>${src ? `<p class="src sm pre"><b>原文</b>${esc(src)}</p>` : '<p class="src sm mute">原文沒有對應的行</p>'}<div class="pvg">${PV_COLS.map(([k, label, one]) => field(`${vi}.${i}.${k}`, label, s[k], one)).join('')}${PV_LISTS.map(([k, label, is]) => field(`${vi}.${i}.${k}`, label, s.assets.filter(is).map(a => a.label || a.path).join('、'), 1)).join('')}</div></fieldset>`; };
   const video = (v, vi) => `${many ? `<h3>影片 ${vi + 1}：${esc(v.title)}</h3>` : ''}<div class="pvs">${v.storyboard.map((s, i) => shot(vi, s, i)).join('')}</div>
     <details><summary>${many ? '這支的' : ''}交付規格（空白＝待確認）</summary><div class="pvg">${Safe.FIELDS.map(k => field(`d.${vi}.${k}`, DL[k], v.delivery[k].value || '', 1)).join('')}</div></details>`;
-  const d = dlg(`<h2>匯入前確認</h2><p class="sm">還沒存進工單庫。讀到 ${many ? `<b>${videos.length} 支影片</b>、` : ''}<b>${total} 鏡</b>${unread.length ? `，有 <b>${unread.length} 行</b>沒判讀到` : ''}。請對照原文，放錯欄位的直接在下面改。</p>
+  const d = dlg(`<h2>匯入前確認</h2><p class="sm">還沒存進工單庫。讀到 ${many ? `<b>${videos.length} 支影片</b>、` : ''}<b>${total} 鏡</b>${unread.length ? `，有 <b>${unread.length} 行</b>沒判讀到` : ''}。請對照原文，放錯欄位的直接在下面改。</p>${input.imgs ? imgLine(input.imgs) : ''}
     ${r.doc.meta.warnings.length ? `<ul class="sm">${r.doc.meta.warnings.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${unread.length ? `<details class="pvu" open><summary>沒判讀到的原文（匯入後列在總覽的待確認）</summary><ul class="sm">${unread.map(x => `<li>${esc(x.t)} <span class="mute">— ${esc(x.why)}</span></li>`).join('')}</ul></details>` : ''}
     ${field('title', '工單標題', r.doc.meta.batchTitle, 1)}
@@ -1051,22 +1051,30 @@ const A = {
   aiPromptHtml() { return copy(aiPromptHtml()); },
   aiFile() { download('影片工單_AI整理範本.md', '\uFEFF' + aiTemplate(), 'text/markdown'); },
   sampleFile() { download('燈塔守望者的第一個夜班.txt', '\uFEFF' + sampleText(), 'text/plain'); },
-  paste() { dlg(`<h2>貼上文字工單</h2><input class="in" id="pt" placeholder="標題（可不填）"><textarea class="in" id="px" rows="10" style="field-sizing:fixed" placeholder="貼上 LINE、Slack、Notion、Google 文件的內容，或 AI 整理好的結果（純文字或 HTML 程式碼都可以）"></textarea><p class="sm mute">寫法很亂？先${btn('aiPrompt', '複製 AI 整理提示詞', 'xs')}請 AI 整理，再把結果貼到上面。有好幾支影片時用${btn('aiPromptHtml', '複製 HTML 版提示詞', 'xs')}。</p><div class="e">${btn('pasteGo', '轉換', 'go')}</div>`); },
+  paste() { dlg(`<h2>貼上文字工單</h2><input class="in" id="pt" placeholder="標題（可不填）"><textarea class="in" id="px" rows="10" style="field-sizing:fixed" placeholder="貼上 LINE、Slack、Notion、Google 文件的內容，或 AI 整理好的結果（純文字或 HTML 程式碼都可以）"></textarea><p class="sm mute">寫法很亂？先${btn('aiPrompt', '複製 AI 整理提示詞', 'xs')}請 AI 整理，再把結果貼到上面。有好幾支影片，或要連圖片一起帶進來時用${btn('aiPromptHtml', '複製 HTML 版提示詞', 'xs')}。</p><div class="e">${btn('pasteGo', '轉換', 'go')}</div>`); },
   async pasteGo() {
     const text = $('#px').value.trim(); if (!text) return toast('請先貼上內容');
     // AI 提示詞 HTML 版的回覆直接貼進來：拿掉程式碼框，當 HTML 判讀
     const body = (text.match(/```(?:html)?[ \t]*\r?\n(\s*<[\s\S]*?)\r?\n```/i) || [])[1] || text;
     const html = /<(section|table)\b[\s\S]*<\/(section|table)>/i.test(body);
+    if (text.length > 2e6) { toast('內容較大，正在讀取圖片，請稍候…'); await new Promise(r => setTimeout(r, 60)); } // 讓提示先出現
     const r = await Parser.parseInput({ text: html ? body : text, fileName: ($('#pt').value.trim().replace(/[./\\]/g, ' ') || '貼上的工單') + (html ? '.html' : '.txt'), brands: S.brands });
     if (!r.doc.videos.some(v => v.storyboard.length)) return toast('沒有讀到可用的內容，請確認貼上的文字');
-    previewDlg(r, { title: $('#pt').value, text });
+    // 貼上的 HTML 有內嵌圖片就一起放進分鏡；只寫檔名的不算漏掉，匯入結果會另外提示要補圖
+    let imgs = null;
+    if (html && /<img\b[^>]*\bsrc\s*=\s*["']data:/i.test(body)) {
+      imgs = await Images.place(r.doc, await Images.collect('貼上.html', new TextEncoder().encode(body)), toJpeg);
+      delete imgs.skipped['外部連結或本機路徑的圖片'];
+      const over = overCap(imgs); if (over) r.doc.meta.warnings.push(over);
+    }
+    previewDlg(r, { title: $('#pt').value, text, imgs });
   },
   pasteBack() { const { title, text } = PV.input; A.paste(); $('#pt').value = title; $('#px').value = text; },
   async pasteSave() {
     if (!PV) return;
-    const doc = readPreview(); PV = null;
+    const { imgs } = PV.input, doc = readPreview(); PV = null;
     await leave();
-    const o = await addDoc(doc, true); A.close(); show(o); resultDlg([summaryOf('貼上的文字', o.doc)], [], []);
+    const o = await addDoc(doc, true); A.close(); show(o); resultDlg([{ ...summaryOf('貼上的文字', o.doc), ...(imgs ? { imgs } : {}) }], [], []);
   },
   async openSub(a) { const [id, i] = a.split(','); await A.open(id); if (S.row?.id === id) { S.vi = +i; render(); } },
   // 批次改交期：照主專案列出每支影片，可整個主專案或整份工單一起勾
@@ -1241,15 +1249,15 @@ const A = {
       ['支援哪些檔案？', '.xlsx、.pptx、.docx、.pdf、.html、.txt、.md（單檔上限 40 MB），以及本工具匯出的 .json（上限 300 MB）。舊版 .xls、.doc 請先另存成新格式。'],
       ['它是怎麼讀懂工單的？', '用固定規則比對，不是 AI。先找「標題、長度、尺寸、交付日期（交期、截止日）、版權、CTA」這類關鍵字，再依時間碼、表格欄名和段落切成分鏡，把畫面、旁白、字幕對到各鏡。每個人寫法不同，差很多時可能切錯或漏掉：沒讀到的欄位會標「待確認」，對不上的原文列在總覽，請對照原檔，用「編輯」修正。'],
       ['為什麼有些工單很難讀對？', '本工具照固定規則找欄位，遇到下面幾種寫法最容易出錯：① 一個檔案放好幾支影片，中間夾著規範、素材表、缺片處理等章節；② 欄名各寫各的（旁白寫成口播、沒有鏡號欄、口播和字幕擠在同一格）；③ 同一鏡有好幾種時間（成片時間、素材原檔區間、占用秒數）；④ 配音稿另外放，沒有寫在分鏡表裡；⑤ 交期、尾卡、LOGO、CTA 原文就寫「待提供」，只能列待確認。碰到這類工單，建議先用 AI 整理成一支一份再貼上匯入。'],
-      ['一般提示詞和 HTML 版差在哪？', '一般版輸出純文字，一次整理一支影片。HTML 版讓 AI 輸出網頁程式碼，一次可以放好幾支影片，交付規格各支分開。兩種都是複製 AI 的回覆，按「貼上文字」貼上，確認欄位後匯入；HTML 版也可以存成 .html 檔再用「選擇檔案」匯入。兩種都只記圖檔名稱，圖片本身要另外加：HTML 版會在分鏡圖欄寫 &lt;img src="01.jpg"&gt;，照這個檔名存好圖檔，匯入後一次拖進工單頁就會自動配到那一鏡。'],
+      ['一般提示詞和 HTML 版差在哪？', '一般版輸出純文字，一次整理一支影片。HTML 版讓 AI 輸出網頁程式碼，一次可以放好幾支影片，交付規格各支分開。兩種都是複製 AI 的回覆，按「貼上文字」貼上，確認欄位後匯入；HTML 版也可以存成 .html 檔再用「選擇檔案」匯入。一般版只記圖檔名稱。HTML 版會要求 AI 把原圖直接包進 HTML（base64），匯入就有圖；前提是你把原始工單檔案上傳給 AI，而且那個 AI 能讀附件、執行程式。AI 做不到時會改寫成圖檔名稱（&lt;img src="01.jpg"&gt;），照這個檔名存好圖檔，匯入後一次拖進工單頁就會自動配到那一鏡。'],
       ['怎麼切換深色模式？', '按側欄下方的「切換成深色模式」，手機是上方「？」旁邊的月亮按鈕。沒切換過時會跟著系統的深淺色設定。列印、PDF 一律是淺色。'],
       ['好幾份工單要一起延期怎麼改？', '工單庫的「批次改交期」：照主專案列出每支影片，勾「全選這個主專案」或整份工單，也可以只勾其中幾支，選好新的交付日期按「套用」。日曆會跟著更新，原本的「已完成 / 已移除」記號會取消；交付頁已鎖定的影片不會改。'],
       ['怎麼把圖片依鏡序整包帶走？', '工單頁的「匯出」→「下載圖片包 .zip」：每一鏡的圖照鏡序命名（01.jpg、02.jpg…，多支影片是 V1_01.jpg、V2_01.jpg），沒對應的圖叫「未對應_01.jpg」，另附「圖片清單.csv」列出檔名、影片、鏡號與時間碼。解壓縮後把圖檔拖進同一份或別份工單，會照檔名自動配回對應的鏡。'],
       ['可以直接把網址丟給 AI 嗎？', '可以試，但有三個限制：① 不是每個 AI 工具、每種方案都能打開網址，打不開時可能用猜的回答；② 網頁檔很大、圖片直接嵌在檔案裡時，AI 常只讀到一部分；③ 本網站沒有「用網址匯入」，AI 整理完仍要把文字貼回來，圖片也要另外用檔案加。適合公開網址、以文字為主的網頁。提示詞已要求 AI 先回報讀到哪些章節和幾鏡，請核對過再讓它整理。公司內部或未公開的工單不要放上公開網址。'],
       ['圖片可以和工單一起匯入嗎？', '可以。選檔案或拖進來時，把一份工單和圖檔一起選，圖檔照工單「分鏡圖」欄的檔名或鏡號（01.jpg、鏡2.png）放到分鏡，對不上的放「未對應圖片」。'],
       ['工單裡的圖片會匯入嗎？','會盡量。Word、PowerPoint、Excel：抓檔案裡內嵌的 PNG、JPG、GIF、BMP、WebP。PDF：JPG 與一般點陣圖，特殊壓縮格式和很小的圖示不匯入。HTML：只有直接嵌在檔案裡的圖，外部連結抓不到。文字檔沒有圖片。EMF、WMF、TIFF 不支援。依圖旁邊的鏡號、時間或文字對到分鏡，對不上的放在「素材」章的「未對應圖片」。圖片會縮到長邊 1280 像素存在瀏覽器，每份工單最多 80 張。'],
-      ['貼上文字的工單怎麼放圖？', '貼上文字帶不了圖片。打開工單後，把多張圖檔一次拖進頁面（或到「素材」章按「編輯」→「批次加圖片」）。檔名和工單「分鏡圖」欄寫的一樣就放到那一鏡；沒寫分鏡圖時，檔名是鏡號（01.jpg、鏡2.png）也可以。對不上的放在「素材」章的「未對應圖片」。'],
-      ['可以用 AI 先整理工單嗎？', '可以。在匯入頁按「複製 AI 整理提示詞」（提示詞已內含工單範本和示範），貼到任一 AI 工具、後面接上原始工單，再把回覆用「貼上文字」匯入。也可以按「下載 AI 整理範本」把範本檔連同原始工單交給 AI。AI 只能整理出每一鏡對應的圖檔名稱和圖片清單，圖片本身要另外加，見「貼上文字的工單怎麼放圖？」。交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。'],
+      ['貼上文字的工單怎麼放圖？', '純文字帶不了圖片；貼上的 HTML 程式碼裡有內嵌圖片（base64）時會一起匯入。其他情況：打開工單後，把多張圖檔一次拖進頁面（或到「素材」章按「編輯」→「批次加圖片」）。檔名和工單「分鏡圖」欄寫的一樣就放到那一鏡；沒寫分鏡圖時，檔名是鏡號（01.jpg、鏡2.png）也可以。對不上的放在「素材」章的「未對應圖片」。'],
+      ['可以用 AI 先整理工單嗎？', '可以。在匯入頁按「複製 AI 整理提示詞」（提示詞已內含工單範本和示範），貼到任一 AI 工具、後面接上原始工單，再把回覆用「貼上文字」匯入。也可以按「下載 AI 整理範本」把範本檔連同原始工單交給 AI。想連圖片一起整理，用「HTML 版提示詞」並上傳原始工單檔案，見「一般提示詞和 HTML 版差在哪？」；純文字版只整理出圖檔名稱，圖片要另外加。交給 AI 的內容會傳到該服務，公司機密請先確認能不能外傳。'],
       ['匯入後內容切得不對？', '寫法差太多時，用「可以用 AI 先整理工單嗎？」的方法再匯一次通常最快。小錯就用各頁右上角的「編輯」修改。改錯可以按「復原」，或到「版本紀錄」回到編輯前。'],
       ['「待確認」「自動帶入」是什麼？', '「待確認」是工單沒寫；「自動帶入」是用品牌預設補上的，請向發單方確認後按「確認無誤」。'],
       ['掃描的 PDF 讀不到？', '掃描檔整頁是圖片、沒有文字，本工具沒有文字辨識（OCR）。請打開原稿複製文字，改用「貼上文字」；圖片可以在單格檢視用 Ctrl+V 貼上。'],
@@ -1258,7 +1266,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：新增深色模式，預設跟著系統設定，也可以自己切換（電腦在側欄下方，手機在上方「？」旁邊的月亮／太陽按鈕），列印與 PDF 維持淺色；修正手機版提醒條被擠成直條、章節列掉成兩排；修正視窗較窄時日曆清單、交付規格表和分鏡表的文字被擠成直排；拆分、整併工單後會保留原本的語系。1.13.1：分章節的 HTML 工單判讀修正：日文腳本的市場語言標為日文；備註裡寫的各尺寸裁法與按鈕字樣會帶進交付規格；一鏡多張圖時，其餘的圖放到該支影片的「未對應圖片」；AI 提示詞放進引用它的分鏡。要重新匯入原檔才會套用。1.13.0：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：HTML 版提示詞改成請 AI 把原圖直接包進 HTML，匯入就有圖；「貼上文字」貼 HTML 時也會匯入內嵌圖片；分鏡圖欄的內嵌圖片直接放進那一鏡，不再靠文字猜。1.14.0：新增深色模式，預設跟著系統設定，也可以自己切換（電腦在側欄下方，手機在上方「？」旁邊的月亮／太陽按鈕），列印與 PDF 維持淺色；修正手機版提醒條被擠成直條、章節列掉成兩排；修正視窗較窄時日曆清單、交付規格表和分鏡表的文字被擠成直排；拆分、整併工單後會保留原本的語系。1.13.1：分章節的 HTML 工單判讀修正：日文腳本的市場語言標為日文；備註裡寫的各尺寸裁法與按鈕字樣會帶進交付規格；一鏡多張圖時，其餘的圖放到該支影片的「未對應圖片」；AI 提示詞放進引用它的分鏡。要重新匯入原檔才會套用。1.13.0：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);
