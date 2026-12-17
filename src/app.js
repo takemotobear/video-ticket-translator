@@ -17,7 +17,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.16.0', UPDATED = '2026-12-17';
+const VERSION = '1.16.1', UPDATED = '2026-12-17';
 const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', shoot: '拍攝', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
 // 素材類型可自訂：自訂的直接存文字，顏色統一用 --k-custom
 const kindKey = k => KIND[k] ? k : Object.keys(KIND).find(x => KIND[x] === k), kindName = k => KIND[k] || k || KIND.tbd, kindVar = k => `var(--k-${kindKey(k) || (k ? 'custom' : 'tbd')})`;
@@ -685,10 +685,18 @@ async function importFiles(files) {
       await new Promise(r => setTimeout(r, 60)); // 讓進度畫面先出現
       const isJson = /\.json$/i.test(f.name), ext = (f.name.match(/\.([^.]+)$/) || [])[1]?.toLowerCase() || '';
       if (ext && !EXTS.includes(ext)) throw new Error(`不支援 .${ext} 格式`);
-      if (f.size > (isJson ? 300 : 40) * 1048576) throw new Error(`檔案太大（上限 ${isJson ? 300 : 40} MB）`);
+      // 本工具匯出的 .html 內含工單資料，可能比一般工單大（含圖片），先放寬到和備份一樣
+      const isHtml = ext === 'html' || ext === 'htm', cap = isJson || isHtml ? 300 : 40;
+      if (f.size > cap * 1048576) throw new Error(`檔案太大（上限 ${cap} MB）`);
       if (!f.size) throw new Error('檔案是空的');
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      if (isJson) {
+      const bytes = new Uint8Array(await f.arrayBuffer()), emb = isHtml && embedOf(bytes);
+      if (isHtml && !emb && f.size > 40 * 1048576) throw new Error('檔案太大（上限 40 MB）');
+      if (emb) {
+        // 從本工具匯出的 HTML：直接還原裡面的工單（含圖片、編輯過的內容），不重新判讀
+        let j; try { j = JSON.parse(emb); } catch { throw new Error('匯出檔裡的工單資料損壞，讀不出來'); }
+        if (S.list.some(x => x.title === j?.meta?.batchTitle)) extra.add('同名工單已存在，另存新的一份');
+        last = await addDoc(j); ok++; done.push(summaryOf(f.name, last.doc));
+      } else if (isJson) {
         let j; try { j = JSON.parse(new TextDecoder().decode(bytes)); } catch { throw new Error('JSON 內容損壞，讀不出來'); }
         if (j.type === 'konjac-backup') {
           let skip = 0;
@@ -728,6 +736,8 @@ async function importFiles(files) {
   resultDlg(done, bad, [...extra]);
 }
 const IMG_FILE = /\.(png|jpe?g|webp|gif|bmp)$/i;
+// 找匯出檔裡的工單資料（A.xHtml 放進 #embedded 的 JSON）；一般網頁沒有這段，回傳空字串
+const embedOf = bytes => ((new TextDecoder().decode(bytes).match(/<script type="application\/json" id="embedded">([\s\S]*?)<\/script>/) || [])[1] || '').trim();
 async function mergeBrands(list) { const b = Safe.brands(list); S.brands = [...S.brands.filter(x => !b.some(y => y.id === x.id)), ...b]; await Store.set('brands', S.brands); return b.length; }
 // 檔案選擇器共用同一個掛在頁面上的 input：沒掛上去的 input 在部分瀏覽器點了不會開
 let fileIn, picked = 0;
@@ -1269,7 +1279,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：分鏡的素材類型新增「拍攝」；編輯時可在下拉選單最下面按「＋ 新增素材類型…」自己加，加過的會留在選單裡，下次也能選。1.15.0：HTML 版提示詞改成請 AI 把原圖直接包進 HTML，匯入就有圖；「貼上文字」貼 HTML 時也會匯入內嵌圖片；分鏡圖欄的內嵌圖片直接放進那一鏡，不再靠文字猜。1.14.0：新增深色模式，預設跟著系統設定，也可以自己切換（電腦在側欄下方，手機在上方「？」旁邊的月亮／太陽按鈕），列印與 PDF 維持淺色；修正手機版提醒條被擠成直條、章節列掉成兩排；修正視窗較窄時日曆清單、交付規格表和分鏡表的文字被擠成直排；拆分、整併工單後會保留原本的語系。1.13.1：分章節的 HTML 工單判讀修正：日文腳本的市場語言標為日文；備註裡寫的各尺寸裁法與按鈕字樣會帶進交付規格；一鏡多張圖時，其餘的圖放到該支影片的「未對應圖片」；AI 提示詞放進引用它的分鏡。要重新匯入原檔才會套用。1.13.0：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：修正從本工具匯出的 HTML 檔無法重新匯入；現在匯入會直接還原裡面的工單、圖片和編輯過的內容。1.16.0：分鏡的素材類型新增「拍攝」；編輯時可在下拉選單最下面按「＋ 新增素材類型…」自己加，加過的會留在選單裡，下次也能選。1.15.0：HTML 版提示詞改成請 AI 把原圖直接包進 HTML，匯入就有圖；「貼上文字」貼 HTML 時也會匯入內嵌圖片；分鏡圖欄的內嵌圖片直接放進那一鏡，不再靠文字猜。1.14.0：新增深色模式，預設跟著系統設定，也可以自己切換（電腦在側欄下方，手機在上方「？」旁邊的月亮／太陽按鈕），列印與 PDF 維持淺色；修正手機版提醒條被擠成直條、章節列掉成兩排；修正視窗較窄時日曆清單、交付規格表和分鏡表的文字被擠成直排；拆分、整併工單後會保留原本的語系。1.13.1：分章節的 HTML 工單判讀修正：日文腳本的市場語言標為日文；備註裡寫的各尺寸裁法與按鈕字樣會帶進交付規格；一鏡多張圖時，其餘的圖放到該支影片的「未對應圖片」；AI 提示詞放進引用它的分鏡。要重新匯入原檔才會套用。1.13.0：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);
