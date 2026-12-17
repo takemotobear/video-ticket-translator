@@ -1,7 +1,7 @@
 /* 色票：Primary #6366F1、Secondary #A855F7、Tertiary #EC4899、Accent #F59E0B、Neutral #F3F4F6 */
 :root{--ink:#1b1c33;--mute:#62657c;--line:#e6e6f2;--rule:#d9d9ea;--soft:#f5f5fb;--pri:#6366f1;--pri-d:#4f46e5;--pri2:#eceeff;--grad:linear-gradient(100deg,#4a5fe8,#6a4fe8 60%,#7c4dee);
 --vo:#4338ca;--vo2:#e8eaff;--vob:#6366f1;--sub:#92520a;--sub2:#fff0d1;--subb:#f59e0b;--bad:#be1846;--bad2:#ffe8ee;--ok:#047857;--ok2:#dcf8e9;
---k-gameplay:#c9f2dc;--k-ai:#e2d8ff;--k-existing_video:#d3e5ff;--k-graphic:#ffe9b8;--k-endcard:#e3e5ee;--k-mixed:#ffd9ec;--k-tbd:#ffdcdf;
+--k-gameplay:#c9f2dc;--k-ai:#e2d8ff;--k-existing_video:#d3e5ff;--k-graphic:#ffe9b8;--k-endcard:#e3e5ee;--k-mixed:#ffd9ec;--k-tbd:#ffdcdf;--k-shoot:#ffe1c9;--k-custom:#d4eef0;
 --r-small:8px;--r-control:12px;--r-card:16px;--r-panel:24px;--r-pill:999px;
 --glass:rgba(var(--w),.8);--sh:0 14px 38px rgba(88,80,160,.11),0 2px 6px rgba(88,80,160,.05);--sh-s:0 4px 14px rgba(88,80,160,.1);
 /* 介面表面與框線（深色模式在檔尾覆蓋） */
@@ -293,7 +293,7 @@ dialog.pv{width:min(920px,94vw);max-width:94vw}.pv fieldset{border:1px solid var
 @media screen{
 html[data-theme=dark]{color-scheme:dark;--ink:#e9e9f6;--mute:#a3a6c0;--line:#383b5a;--rule:#383b5a;--soft:#2a2c47;--pri:#6366f1;--pri-d:#b3baff;--pri2:#323564;
 --vo:#bcc3ff;--vo2:#343873;--sub:#f7c877;--sub2:#493718;--bad:#ff9db4;--bad2:#4d2334;--ok:#6fdcae;--ok2:#17402f;
---k-gameplay:#22543c;--k-ai:#463a7c;--k-existing_video:#274a78;--k-graphic:#5f4a1a;--k-endcard:#434760;--k-mixed:#683553;--k-tbd:#68323b;
+--k-gameplay:#22543c;--k-ai:#463a7c;--k-existing_video:#274a78;--k-graphic:#5f4a1a;--k-endcard:#434760;--k-mixed:#683553;--k-tbd:#68323b;--k-shoot:#6e4224;--k-custom:#2a585c;
 --sh:0 14px 38px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);--sh-s:0 4px 14px rgba(0,0,0,.28);
 --g1:#25214f;--g2:#38203f;--g3:#1d2950;--bg:#13141f;--bg2:#13141f;--card:#22243a;--w:30,32,52;--edge:#34375a;--hatch:#2d3050;
 --scroll:#4c4f78;--ring:#8f94ff;--bd-btn:#454870;--bd-in:#4b4e78;--ink2:#c6c8de;--bd-vid:#3d4070;--dot:#383b5c;--bad3:#8a3d55;--k0:#4b4e78;--off:#333654;

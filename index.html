@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-EXVfT03s+nl6HWqVunrya+K3o5B/mnCatpsPidL6T0Q='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-klha7vz9eOnIF9wWiGSdla+lB0gVaFLvJgp3KX11Tr4='; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <title>影片工單翻譯蒟蒻</title><link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJrYiIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiM1YjdiZmYiLz48c3RvcCBvZmZzZXQ9Ii41NSIgc3RvcC1jb2xvcj0iIzdjNGRlZSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2U0NTViNSIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJraiIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIHN0b3AtY29sb3I9IiNmZmYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNkZmQyZmYiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz48cmVjdCB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJ4PSIxOCIgZmlsbD0idXJsKCNrYikiLz48cGF0aCBkPSJNMjIgMTNoMjBjNC42IDAgNy40IDIuNCA4LjEgNi44bDMgMTguNGMuOSA1LjQtMi4zIDkuMy03LjYgOS4zSDMxbC04LjYgNy4yYy0xLjIgMS0yLjkuMS0yLjctMS40bC44LTUuOGgtMmMtNS4zIDAtOC41LTMuOS03LjYtOS4zbDMtMTguNGMuNy00LjQgMy41LTYuOCA4LjEtNi44eiIgZmlsbD0idXJsKCNraikiLz48cGF0aCBkPSJNMTkuNiAyMC4yYy4zLTEuNiAxLjMtMi40IDIuOS0yLjRoOS4yIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTI3LjIgMjQuNmMwLTEuOSAyLTMuMSAzLjctMi4xbDkuNCA1LjZjMS42IDEgMS42IDMuMiAwIDQuMmwtOS40IDUuNmMtMS43IDEtMy43LS4yLTMuNy0yLjF6IiBmaWxsPSIjNmQ0YWVjIi8+PGcgZmlsbD0iI2E3OGJmYSI+PGNpcmNsZSBjeD0iMjAiIGN5PSIzNSIgcj0iMS41Ii8+PGNpcmNsZSBjeD0iMjMiIGN5PSI0MSIgcj0iMS4xIi8+PGNpcmNsZSBjeD0iNDUiIGN5PSI0MCIgcj0iMS41Ii8+PGNpcmNsZSBjeD0iNDQiIGN5PSIyMC41IiByPSIxLjEiLz48L2c+PC9zdmc+"><style>
 /* 色票：Primary #6366F1、Secondary #A855F7、Tertiary #EC4899、Accent #F59E0B、Neutral #F3F4F6 */
 :root{--ink:#1b1c33;--mute:#62657c;--line:#e6e6f2;--rule:#d9d9ea;--soft:#f5f5fb;--pri:#6366f1;--pri-d:#4f46e5;--pri2:#eceeff;--grad:linear-gradient(100deg,#4a5fe8,#6a4fe8 60%,#7c4dee);
 --vo:#4338ca;--vo2:#e8eaff;--vob:#6366f1;--sub:#92520a;--sub2:#fff0d1;--subb:#f59e0b;--bad:#be1846;--bad2:#ffe8ee;--ok:#047857;--ok2:#dcf8e9;
---k-gameplay:#c9f2dc;--k-ai:#e2d8ff;--k-existing_video:#d3e5ff;--k-graphic:#ffe9b8;--k-endcard:#e3e5ee;--k-mixed:#ffd9ec;--k-tbd:#ffdcdf;
+--k-gameplay:#c9f2dc;--k-ai:#e2d8ff;--k-existing_video:#d3e5ff;--k-graphic:#ffe9b8;--k-endcard:#e3e5ee;--k-mixed:#ffd9ec;--k-tbd:#ffdcdf;--k-shoot:#ffe1c9;--k-custom:#d4eef0;
 --r-small:8px;--r-control:12px;--r-card:16px;--r-panel:24px;--r-pill:999px;
 --glass:rgba(var(--w),.8);--sh:0 14px 38px rgba(88,80,160,.11),0 2px 6px rgba(88,80,160,.05);--sh-s:0 4px 14px rgba(88,80,160,.1);
 /* 介面表面與框線（深色模式在檔尾覆蓋） */
@@ -298,7 +298,7 @@ dialog.pv{width:min(920px,94vw);max-width:94vw}.pv fieldset{border:1px solid var
 @media screen{
 html[data-theme=dark]{color-scheme:dark;--ink:#e9e9f6;--mute:#a3a6c0;--line:#383b5a;--rule:#383b5a;--soft:#2a2c47;--pri:#6366f1;--pri-d:#b3baff;--pri2:#323564;
 --vo:#bcc3ff;--vo2:#343873;--sub:#f7c877;--sub2:#493718;--bad:#ff9db4;--bad2:#4d2334;--ok:#6fdcae;--ok2:#17402f;
---k-gameplay:#22543c;--k-ai:#463a7c;--k-existing_video:#274a78;--k-graphic:#5f4a1a;--k-endcard:#434760;--k-mixed:#683553;--k-tbd:#68323b;
+--k-gameplay:#22543c;--k-ai:#463a7c;--k-existing_video:#274a78;--k-graphic:#5f4a1a;--k-endcard:#434760;--k-mixed:#683553;--k-tbd:#68323b;--k-shoot:#6e4224;--k-custom:#2a585c;
 --sh:0 14px 38px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.25);--sh-s:0 4px 14px rgba(0,0,0,.28);
 --g1:#25214f;--g2:#38203f;--g3:#1d2950;--bg:#13141f;--bg2:#13141f;--card:#22243a;--w:30,32,52;--edge:#34375a;--hatch:#2d3050;
 --scroll:#4c4f78;--ring:#8f94ff;--bd-btn:#454870;--bd-in:#4b4e78;--ink2:#c6c8de;--bd-vid:#3d4070;--dot:#383b5c;--bad3:#8a3d55;--k0:#4b4e78;--off:#333654;
@@ -3839,7 +3839,7 @@ const strs = v => arr(v).map(x => str(x)).filter(Boolean);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 const FIELDS = ['rating', 'copyright', 'specs', 'resizeRule', 'logo', 'endcard', 'frame', 'cta', 'dueDate', 'namingRule'];
 const LANGS = ['繁中', '日文', '簡中', '英文', '韓文', '其他'];
-const KINDS = ['gameplay', 'ai', 'existing_video', 'graphic', 'endcard', 'mixed', 'tbd'];
+const KINDS = ['gameplay', 'ai', 'existing_video', 'graphic', 'endcard', 'mixed', 'tbd', 'shoot'];
 const ROLES = ['primary', 'reference', 'self_made', 'ai_gen', 'missing'];
 
 // 只收已知欄位，任何外來 JSON 都先過這裡
@@ -3907,7 +3907,7 @@ function video(v, i) {
 function shot(s, j) {
   const p = s.aiPrompt || {};
   const o = {
-    index: j + 1, segment: str(s.segment, 120), timecode: str(s.timecode, 60), sourceKind: pick(s.sourceKind, KINDS, 'tbd'), visual: str(s.visual),
+    index: j + 1, segment: str(s.segment, 120), timecode: str(s.timecode, 60), sourceKind: KINDS.includes(s.sourceKind) ? s.sourceKind : str(s.sourceKind, 40).trim() || 'tbd', visual: str(s.visual),
     voiceoverText: str(s.voiceoverText), subtitleText: str(s.subtitleText), audioCue: str(s.audioCue), specialNote: str(s.specialNote),
     aiPrompt: { firstFrame: str(p.firstFrame), img2vid: str(p.img2vid) }, assets: arr(s.assets).map(x => asset(x || {}))
   };
@@ -4101,8 +4101,11 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pad = n => String(n).padStart(2, '0');
 const S = { view: 'home', row: null, doc: null, vi: 0, page: 'overview', bv: 'card', edit: false, ro: false, nar: false, show: false, q: '', f: { proj: '', st: '', need: '', sort: 'recent' }, list: [], brands: [], words: [], fold: {}, lf: '', opts: {}, pk: '', rem: [], cfg: { lead: 1, notify: false, sound: true, dueDone: {}, dueHide: {} }, cm: null, cd: '' };
 
-const VERSION = '1.15.0', UPDATED = '2026-12-15';
-const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
+const VERSION = '1.16.0', UPDATED = '2026-12-17';
+const KIND = { gameplay: '實機錄屏', ai: 'AI 生成', existing_video: '既有影片', shoot: '拍攝', graphic: '字卡 / 示意', endcard: '尾卡', mixed: '混合製作', tbd: '待確認' };
+// 素材類型可自訂：自訂的直接存文字，顏色統一用 --k-custom
+const kindKey = k => KIND[k] ? k : Object.keys(KIND).find(x => KIND[x] === k), kindName = k => KIND[k] || k || KIND.tbd, kindVar = k => `var(--k-${kindKey(k) || (k ? 'custom' : 'tbd')})`;
+const kindList = cur => [...Object.entries(KIND), ...[...new Set([...(S.opts.sourceKind || []), ...S.doc.videos.flatMap(v => v.storyboard.map(s => s.sourceKind)), cur])].filter(k => k && !kindKey(k)).map(k => [k, k])];
 const VO = { yes: '要旁白', partial: '部分要旁白', game_vo_only: '不配旁白，用角色原音', no: '不用旁白', tbd: '旁白待確認' };
 const SUB = { yes: '要上字幕', partial: '部分上字幕', title_card_only: '只上字卡', localize_replace: '日文改繁中', no: '不上字幕', tbd: '字幕待確認' };
 const SRC = { workorder: '工單指定', brand_preset: '自動帶入', missing: '待確認', confirmed: '已確認' };
@@ -4272,15 +4275,15 @@ function timeline(v) {
   const lane = fn => `<div class="lane">${v.storyboard.map((s, i) => fn(s, i, `flex:${w[i]} 1 0`)).join('')}</div>`;
   if (!w.length) return '';
   return `<div><h3 class="h3">剪輯時間軸</h3><div class="tl">
-    <span>畫面</span>${lane((s, i, f) => `<button class="clip" style="${f};--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" title="${esc(s.segment + ' ' + fmtTc(s.timecode))}"><b class="num">${pad(i + 1)}</b></button>`)}
+    <span>畫面</span>${lane((s, i, f) => `<button class="clip" style="${f};--k:${kindVar(s.sourceKind)}" data-act="go" data-arg="shot:${i}" title="${esc(s.segment + ' ' + fmtTc(s.timecode))}"><b class="num">${pad(i + 1)}</b></button>`)}
     <span class="v">旁白</span>${lane((s, i, f) => `<i class="${s.voiceoverText.trim() ? 'v' : ''}" style="${f}"></i>`)}
     <span class="s">字幕 / 字卡</span>${lane((s, i, f) => `<i class="${s.subtitleText.trim() ? 's' : ''}" style="${f}"></i>`)}
-  </div><div class="legend">${kinds.map(k => `<span><i style="--k:var(--k-${k})"></i>${KIND[k]}</span>`).join('')}${v.storyboard.every(s => secs(s.timecode)) ? '' : '<span>工單沒寫完整秒數，各鏡以等長顯示</span>'}</div></div>`;
+  </div><div class="legend">${kinds.map(k => `<span><i style="--k:${kindVar(k)}"></i>${esc(kindName(k))}</span>`).join('')}${v.storyboard.every(s => secs(s.timecode)) ? '' : '<span>工單沒寫完整秒數，各鏡以等長顯示</span>'}</div></div>`;
 }
 const turn = (d, off, label) => `<button type="button" class="round" data-act="step" data-arg="${d}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}>${ARROW[d]}</button>`;
 function shotNav(v, cur) {
   const last = v.storyboard.length - 1;
-  return S.show || PRINT ? '' : `<nav class="shots" aria-label="鏡號">${turn(-1, cur < 1, '上一鏡')}<div class="strip">${v.storyboard.map((s, i) => `<button class="num ${i === cur ? 'on' : ''}" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}">${pad(i + 1)}</button>`).join('')}</div>${turn(1, cur >= last, '下一鏡')}</nav>`;
+  return S.show || PRINT ? '' : `<nav class="shots" aria-label="鏡號">${turn(-1, cur < 1, '上一鏡')}<div class="strip">${v.storyboard.map((s, i) => `<button class="num ${i === cur ? 'on' : ''}" style="--k:${kindVar(s.sourceKind)}" data-act="go" data-arg="shot:${i}">${pad(i + 1)}</button>`).join('')}</div>${turn(1, cur >= last, '下一鏡')}</nav>`;
 }
 // 每一行沒判讀到的原因，匯入結果和工單頁共用。dup＝內容真的已經在某一鏡或某個欄位裡（標錯會讓人刪掉還沒處理的原文）
 function unreadInfo(doc, v) {
@@ -4353,20 +4356,20 @@ const P = {
     if (S.bv === 'table' && !PRINT) return boardTable(v, b);
     const [r] = ratioOf(v), ar = `aspect-ratio:${r.replace(':', '/')}`, ed = editing();
     return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, (ed ? btn('addShot', '新增一鏡', 'xs') : '') + (canSort(v, 'board') ? '<span class="sm mute">按住卡片左上角的點點拖拉，可調整順序</span>' : ''))}
-      <div class="grid${r === '16:9' ? '' : ' tall'}">${v.storyboard.map((s, i) => `<article class="card" style="--k:var(--k-${s.sourceKind})" data-act="go" data-arg="shot:${i}" data-img="${i}" data-sort="${i}" tabindex="0" aria-label="第 ${i + 1} 鏡 ${esc(s.segment)}，按 Enter 開啟">
+      <div class="grid${r === '16:9' ? '' : ' tall'}">${v.storyboard.map((s, i) => `<article class="card" style="--k:${kindVar(s.sourceKind)}" data-act="go" data-arg="shot:${i}" data-img="${i}" data-sort="${i}" tabindex="0" aria-label="第 ${i + 1} 鏡 ${esc(s.segment)}，按 Enter 開啟">
         <div class="th">${canSort(v, 'board') ? grip(i) : ''}<b class="num">${pad(i + 1)}</b></div>
         <div class="tm">${tc1(s.timecode)}<span>${esc(s.segment)}</span></div>
         <div class="mid"><div class="thumb" style="${ar}">${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : '<span class="noimg">尚無分鏡圖</span>'}</div>
         <div class="bd"><p class="vis pre">${esc(s.visual || '（沒有畫面說明）')}</p>${ln(s)}</div></div>
-        <div class="ft"><span>${KIND[s.sourceKind]}</span><span>本鏡素材 ${esc(s.assets.map(a => a.assetId).join('、') || '未指定')}</span></div></article>`).join('')}</div></section>`;
+        <div class="ft"><span>${esc(kindName(s.sourceKind))}</span><span>本鏡素材 ${esc(s.assets.map(a => a.assetId).join('、') || '未指定')}</span></div></article>`).join('')}</div></section>`;
   },
   shot(v, b, i) {
     const s = v.storyboard[i], p = b + `storyboard.${i}.`, ed = editing(), edA = ed && !lk(v, 'assets'), canPic = !S.ro && !S.show && !PRINT && !lk(v, 'board'), [r] = ratioOf(v);
     const blk = (c, label, key, none) => s[key].trim() || ed ? `<div class="blk ${c}"><span>${label}</span><div class="t pre">${tx(p + key, s[key])}</div></div>` : none ? `<div class="blk off"><span>${none}</span></div>` : '';
     return `<section class="page">${hd(v, 'board', '分鏡', `共 ${v.storyboard.length} 鏡`, tools(v, 'board'))}${bar2(v, 1, ed ? btn('delShot', '刪除這鏡', 'xs bad', i) : '')}
-      <div class="cap"><div class="nl">${canSort(v, 'board') ? `<span class="mvs" title="單格檢視用這兩顆按鈕調整順序">${btn('moveShot', '往前移', 'xs', i + ',-1')}${btn('moveShot', '往後移', 'xs', i + ',1')}</span>` : ''}<b class="no num">第 ${i + 1} 鏡</b></div>${ed ? `<div class="fg g3">${fld('時間（開始 - 結束）', tx(p + 'timecode', fmtTc(s.timecode), { one: 1, ph: '00:00 - 00:03' }))}${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND))}</div>` : `${s.timecode ? `<div class="nl">${tc1(s.timecode)}</div>` : ''}<h3>${esc(s.segment)}</h3><span class="chip" style="background:var(--k-${s.sourceKind});color:var(--ink)">${KIND[s.sourceKind]}</span>`}</div>
+      <div class="cap"><div class="nl">${canSort(v, 'board') ? `<span class="mvs" title="單格檢視用這兩顆按鈕調整順序">${btn('moveShot', '往前移', 'xs', i + ',-1')}${btn('moveShot', '往後移', 'xs', i + ',1')}</span>` : ''}<b class="no num">第 ${i + 1} 鏡</b></div>${ed ? `<div class="fg g3">${fld('時間（開始 - 結束）', tx(p + 'timecode', fmtTc(s.timecode), { one: 1, ph: '00:00 - 00:03' }))}${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}${fld('素材類型', dd('sd' + selN++, s.sourceKind, kindList(s.sourceKind), { path: p + 'sourceKind', rr: 1, opt: 'sourceKind', what: '素材類型' }))}</div>` : `${s.timecode ? `<div class="nl">${tc1(s.timecode)}</div>` : ''}<h3>${esc(s.segment)}</h3><span class="chip" style="background:${kindVar(s.sourceKind)};color:var(--ink)">${esc(kindName(s.sourceKind))}</span>`}</div>
       <div class="shot${r === '16:9' ? '' : ' tall'}" style="--r:${r.replace(':', '/')}"><div class="l">
-        <div class="frame" style="--k:var(--k-${s.sourceKind});aspect-ratio:${r.replace(':', '/')}" data-img="${i}">${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : '<span class="noimg">尚無分鏡圖</span>'}${canPic ? `<div class="io">${s.image ? btn('rmImg', '移除圖片', 'xs', i) : ''}${btn('pickImg', s.image ? '換圖片' : '加參考圖', 'xs', i)}</div>` : ''}</div>
+        <div class="frame" style="--k:${kindVar(s.sourceKind)};aspect-ratio:${r.replace(':', '/')}" data-img="${i}">${s.image ? `<img src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : '<span class="noimg">尚無分鏡圖</span>'}${canPic ? `<div class="io">${s.image ? btn('rmImg', '移除圖片', 'xs', i) : ''}${btn('pickImg', s.image ? '換圖片' : '加參考圖', 'xs', i)}</div>` : ''}</div>
       </div><div class="r">
         ${blk('n', '特別注意', 'specialNote')}
         <div class="blk vz"><span>畫面敘述</span><div class="t pre">${tx(p + 'visual', s.visual, { ph: '畫面內容', empty: '（沒有畫面說明）' })}</div></div>
@@ -4449,9 +4452,9 @@ function shotTable(v, b, kind) {
   const COLS = [['voiceoverText', '旁白', 'v', '無旁白'], ['subtitleText', '字幕 / 字卡', 's', '不上字'], ['audioCue', '音效 / BGM', '', '']];
   const rows = v.storyboard.map((s, i) => {
     const p = b + `storyboard.${i}.`;
-    const tags = `<div class="tags">${s.segment ? `<span>${esc(s.segment)}</span>` : ''}<span style="background:var(--k-${s.sourceKind})">${KIND[s.sourceKind]}</span></div>`;
-    const kindSel = fld('素材類型', sel(p + 'sourceKind', s.sourceKind, KIND));
-    const id = `<td class="idc" style="--k:var(--k-${s.sourceKind})"><div class="nl">${sort ? grip(i) : ''}<button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button></div>${ed ? `<input class="in tcin num" data-path="${p}timecode" value="${esc(fmtTc(s.timecode))}" placeholder="00:00 - 00:03" aria-label="第 ${i + 1} 鏡時間">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}<div class="mv">${btn('moveShot', '↑', 'xs', i + ',-1')}${btn('moveShot', '↓', 'xs', i + ',1')}${btn('delShot', '刪除', 'xs bad', i)}</div>` : tc1(s.timecode)}</td>`;
+    const tags = `<div class="tags">${s.segment ? `<span>${esc(s.segment)}</span>` : ''}<span style="background:${kindVar(s.sourceKind)}">${esc(kindName(s.sourceKind))}</span></div>`;
+    const kindSel = fld('素材類型', dd('sd' + selN++, s.sourceKind, kindList(s.sourceKind), { path: p + 'sourceKind', rr: 1, opt: 'sourceKind', what: '素材類型' }));
+    const id = `<td class="idc" style="--k:${kindVar(s.sourceKind)}"><div class="nl">${sort ? grip(i) : ''}<button class="no num" data-act="go" data-arg="shot:${i}" title="看這一鏡">${pad(i + 1)}</button></div>${ed ? `<input class="in tcin num" data-path="${p}timecode" value="${esc(fmtTc(s.timecode))}" placeholder="00:00 - 00:03" aria-label="第 ${i + 1} 鏡時間">${fld('段落', tx(p + 'segment', s.segment, { one: 1, ph: '例如：開場' }))}<div class="mv">${btn('moveShot', '↑', 'xs', i + ',-1')}${btn('moveShot', '↓', 'xs', i + ',1')}${btn('delShot', '刪除', 'xs bad', i)}</div>` : tc1(s.timecode)}</td>`;
     const pic = full ? `<td class="pic" data-img="${i}" data-l="畫面">${s.image ? `<img class="ti" style="${ar}" src="${s.image}" alt="第 ${i + 1} 鏡參考圖">` : `<div class="ti none" style="${ar}">尚無分鏡圖</div>`}${ed ? `<div class="mv">${btn('pickImg', s.image ? '換圖片' : '加圖片', 'xs', i)}${s.image ? btn('rmImg', '移除', 'xs bad', i) : ''}</div>` : ''}</td>` : '';
     const desc = full ? `<td class="pre" data-l="畫面敘述">${ed ? fld('畫面內容', tx(p + 'visual', s.visual, { ph: '畫面內容' })) + fld('特別注意', tx(p + 'specialNote', s.specialNote, { ph: '沒有可留空' })) : `${tags}${esc(s.visual)}${s.specialNote ? `<div class="warn">注意：${esc(s.specialNote)}</div>` : ''}`}</td>` : '';
     const cells = COLS.map(([k, label, c, none], j) => { const has = s[k].trim(); return `<td class="pre ${c ? (has ? c : 'off') : ''}" data-l="${label}">${!full && !j && !ed ? tags : ''}${ed ? tx(p + k, s[k]) + (!full && !j ? kindSel : '') : (kind === 'sound' && c && has && !PRINT ? `<button class="cp" data-act="copy" data-arg="${esc(has)}" title="複製這段" aria-label="複製第 ${i + 1} 鏡${label}">${svg(ICON.copy)}</button>` : '') + esc(has || none)}</td>`; }).join('');
@@ -5350,7 +5353,7 @@ const A = {
     const keys = [['Tab / Shift+Tab', '在按鈕與欄位間移動'], ['Enter / 空白鍵', '按下目前的按鈕；分鏡卡片按 Enter 開啟該鏡'], ['1 – 6', '切換章節'], ['← →', '單格檢視與簡報模式換頁'], ['F', '開關簡報模式'], ['Esc', '離開簡報、關閉對話框或導覽'], ['Ctrl+Z', '復原上一步（游標不在輸入欄時）'], ['方向鍵', '編輯模式中，游標在分鏡表、旁白表或卡片的拖拉點點上時，調整順序（單格檢視用「往前移 / 往後移」按鈕）'], ['Ctrl+V', '單格檢視貼上參考圖'], ['側欄分割線', '寬版面可左右拖移調整側欄寬度；用 Tab 選到分割線後按 ← → 微調，按 Enter 或雙擊恢復預設']];
     dlg(`<h2>說明與常見問題</h2>
       <h3>關於</h3><p class="sm">影片工單翻譯蒟蒻把各種格式的影片工單轉成統一的分鏡頁。所有處理都在瀏覽器裡完成，不會上傳。轉換結果是自動判讀的，製作前請對照原工單。</p>
-      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：HTML 版提示詞改成請 AI 把原圖直接包進 HTML，匯入就有圖；「貼上文字」貼 HTML 時也會匯入內嵌圖片；分鏡圖欄的內嵌圖片直接放進那一鏡，不再靠文字猜。1.14.0：新增深色模式，預設跟著系統設定，也可以自己切換（電腦在側欄下方，手機在上方「？」旁邊的月亮／太陽按鈕），列印與 PDF 維持淺色；修正手機版提醒條被擠成直條、章節列掉成兩排；修正視窗較窄時日曆清單、交付規格表和分鏡表的文字被擠成直排；拆分、整併工單後會保留原本的語系。1.13.1：分章節的 HTML 工單判讀修正：日文腳本的市場語言標為日文；備註裡寫的各尺寸裁法與按鈕字樣會帶進交付規格；一鏡多張圖時，其餘的圖放到該支影片的「未對應圖片」；AI 提示詞放進引用它的分鏡。要重新匯入原檔才會套用。1.13.0：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
+      <h3>版本資訊</h3><p class="sm">版本 ${VERSION}（${UPDATED}）：分鏡的素材類型新增「拍攝」；編輯時可在下拉選單最下面按「＋ 新增素材類型…」自己加，加過的會留在選單裡，下次也能選。1.15.0：HTML 版提示詞改成請 AI 把原圖直接包進 HTML，匯入就有圖；「貼上文字」貼 HTML 時也會匯入內嵌圖片；分鏡圖欄的內嵌圖片直接放進那一鏡，不再靠文字猜。1.14.0：新增深色模式，預設跟著系統設定，也可以自己切換（電腦在側欄下方，手機在上方「？」旁邊的月亮／太陽按鈕），列印與 PDF 維持淺色；修正手機版提醒條被擠成直條、章節列掉成兩排；修正視窗較窄時日曆清單、交付規格表和分鏡表的文字被擠成直排；拆分、整併工單後會保留原本的語系。1.13.1：分章節的 HTML 工單判讀修正：日文腳本的市場語言標為日文；備註裡寫的各尺寸裁法與按鈕字樣會帶進交付規格；一鏡多張圖時，其餘的圖放到該支影片的「未對應圖片」；AI 提示詞放進引用它的分鏡。要重新匯入原檔才會套用。1.13.0：工單庫新增「批次改交期」：勾選多支影片（可整個主專案或整份工單一起勾），一次改成同一個交付日期，日曆跟著更新。1.12.0：「修改大專案名稱」改為「修改主專案名稱」，改名直接在文字框修改，和其他主專案同名時會先問要不要合併；HTML 版提示詞改用 &lt;img src="01.jpg"&gt; 標出每一鏡的圖檔，匯入後拖進同名圖檔就會配到那一鏡；匯出新增「下載圖片包 .zip」，圖片照鏡序命名並附圖片清單，可以再拖回工單。1.11.0：新增「HTML 版提示詞」，AI 給的程式碼直接貼上就能匯入，一次可以好幾支影片；首頁的 AI 整理說明改為可收合。1.10.0：貼上文字匯入前先逐鏡對照原文，可以改完再存；圖檔可以和工單一起選，照檔名放到分鏡；工單庫的子影片收進所屬工單的卡片，標出編號、交期和待確認數；分章節 HTML 的標題行與「起始畫面」不再列為沒判讀到；圖片超過上限會明講；AI 提示詞加上輸出前自我檢查，並說明貼網址的限制。1.9.0：AI 整理範本加上「分鏡圖」欄和圖片清單；打開工單後可以一次拖進多張圖片，照檔名放到分鏡；重複貼到的行只算一次並提醒，跳號照樣留空白鏡；工單頁的待確認清單會顯示沒判讀到的原因。1.8.0：新增 AI 整理提示詞與範本下載；時間碼、行內「旁白：」、「鏡頭三 / Shot 2 / 第三鏡」等寫法會放到正確欄位；新增分章節 HTML 工單的判讀；「疑似重複」只在真的找得到相同內容時標示。1.7.0：匯入時沒判讀到的原文可以逐行「忽略」或「加到備註」，也能整批清除，並計入待確認數量；修正編輯畫面的對齊。1.6.0：工單庫新增「整併工單」與「拆分」，多支腳本可以放在同一份工單的子分頁。1.5.1：分鏡「單格」換鏡時頁面停在原位，只有分鏡圖左右滑動。1.5.0：新增「五章工單」版型 PDF 的判讀（總覽、分鏡、旁白字幕、素材、交付）：每鏡以 SC01 加時間碼開頭，欄位、參考圖、素材清單與交付規格表會分別帶入對應章節。</p>
       <h3>常見問題</h3>${qa.map(([q, a]) => `<details><summary>${q}</summary><p class="sm">${a}</p></details>`).join('')}
       <h3>鍵盤操作與無障礙</h3><p class="sm">主要流程（匯入、切換章節、編輯、匯出）都能只用鍵盤完成；開頭按 Tab 可「跳到主要內容」。系統設定減少動態效果時，動畫會關閉。</p><table class="keys"><tbody>${keys.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>
       <div class="e">${btn('aboutTour', '開始新手導覽', 'go')}</div>`);
@@ -5370,7 +5373,7 @@ const A = {
     const html = '<!DOCTYPE html>\n' + SHELL.replace(/(<script type="application\/json" id="embedded">)(<\/script>)/, (_, a, b) => a + json + b);
     if (download(nice(doc.meta.batchTitle) + tag + '.html', html, 'text/html')) A.close();
   },
-  xCsvBoard() { csvExport('分鏡表', ['段落', '時間碼', '素材類型', '畫面', '旁白', '字幕 / 字卡', '音效 / BGM', '特別注意', '素材'], s => [s.segment, s.timecode, KIND[s.sourceKind], s.visual, s.voiceoverText, s.subtitleText, s.audioCue, s.specialNote, s.assets.map(a => [a.assetId, a.label || a.tag, a.path].filter(Boolean).join(' ')).join('\n')]); },
+  xCsvBoard() { csvExport('分鏡表', ['段落', '時間碼', '素材類型', '畫面', '旁白', '字幕 / 字卡', '音效 / BGM', '特別注意', '素材'], s => [s.segment, s.timecode, kindName(s.sourceKind), s.visual, s.voiceoverText, s.subtitleText, s.audioCue, s.specialNote, s.assets.map(a => [a.assetId, a.label || a.tag, a.path].filter(Boolean).join(' ')).join('\n')]); },
   xCsvScript() { csvExport('旁白字幕', ['段落', '時間碼', '旁白', '字幕 / 字卡', '音效 / BGM'], s => [s.segment, s.timecode, s.voiceoverText, s.subtitleText, s.audioCue]); },
   xPics() {
     const { doc, tag } = outDoc(), many = doc.videos.length > 1, files = [], rows = [['檔名', '影片', '鏡號', '時間碼', '畫面']];

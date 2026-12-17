@@ -6,7 +6,7 @@ const strs = v => arr(v).map(x => str(x)).filter(Boolean);
 const pick = (v, list, d) => (list.includes(v) ? v : d);
 const FIELDS = ['rating', 'copyright', 'specs', 'resizeRule', 'logo', 'endcard', 'frame', 'cta', 'dueDate', 'namingRule'];
 const LANGS = ['繁中', '日文', '簡中', '英文', '韓文', '其他'];
-const KINDS = ['gameplay', 'ai', 'existing_video', 'graphic', 'endcard', 'mixed', 'tbd'];
+const KINDS = ['gameplay', 'ai', 'existing_video', 'graphic', 'endcard', 'mixed', 'tbd', 'shoot'];
 const ROLES = ['primary', 'reference', 'self_made', 'ai_gen', 'missing'];
 
 // 只收已知欄位，任何外來 JSON 都先過這裡
@@ -74,7 +74,7 @@ function video(v, i) {
 function shot(s, j) {
   const p = s.aiPrompt || {};
   const o = {
-    index: j + 1, segment: str(s.segment, 120), timecode: str(s.timecode, 60), sourceKind: pick(s.sourceKind, KINDS, 'tbd'), visual: str(s.visual),
+    index: j + 1, segment: str(s.segment, 120), timecode: str(s.timecode, 60), sourceKind: KINDS.includes(s.sourceKind) ? s.sourceKind : str(s.sourceKind, 40).trim() || 'tbd', visual: str(s.visual),
     voiceoverText: str(s.voiceoverText), subtitleText: str(s.subtitleText), audioCue: str(s.audioCue), specialNote: str(s.specialNote),
     aiPrompt: { firstFrame: str(p.firstFrame), img2vid: str(p.img2vid) }, assets: arr(s.assets).map(x => asset(x || {}))
   };
